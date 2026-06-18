@@ -3,27 +3,31 @@
 -- K = \x y -> x
 -- W = \f x -> f x x
 
--- I = \c t e -> if getc() == c then t else e
+-- I = \f -> f getc
 -- O = \x f -> putc x; f
-data Combinator = B | C | K | W | I | O
+-- E = \a b -> (a == b)
+data Combinator = B | C | K | W | I | O | E
 
 data Tree = Leaf Combinator | Symbol Char | Node (Tree, Tree)
 
 readCombinator :: Char -> Combinator
 readCombinator c = case c of
-  'B' -> B ; 'C' -> C ; 'K' -> K ; 'W' -> W ; 'I' -> I ; 'O' -> O
+  'B' -> B ; 'C' -> C ; 'K' -> K ; 'W' -> W ; 'I' -> I ; 'O' -> O ; 'E' -> E
 
-showCombinator :: Combinator -> String
+showCombinator :: Combinator -> Char
 showCombinator c = case c of
-  B -> "B" ; C -> "C" ; K -> "K" ; W -> "W" ; I -> "I" ; O -> "O"
+  B -> 'B' ; C -> 'C' ; K -> 'K' ; W -> 'W' ; I -> 'I' ; O -> 'O' ; E -> 'E'
 
 showTree :: Tree -> String
-showTree (Leaf c) = showCombinator c
+showTree (Leaf c) = [showCombinator c]
+showTree (Symbol c) | c `elem` "BCKWIOE`" = '\\':[c]
 showTree (Symbol c) = [c]
 showTree (Node (l, r)) = "`" ++ showTree l ++ showTree r
 
 auxParse :: String -> Maybe (Tree, String)
-auxParse (h : t) | h `elem` "BCKWIO" = Just (Leaf $ readCombinator h, t)
+auxParse ('\n' : t) = auxParse t
+auxParse ('\\':h:t) = Just (Symbol h, t)
+auxParse (h : t) | h `elem` "BCKWIOE" = Just (Leaf $ readCombinator h, t)
 auxParse ('`' : t) =
   auxParse t
     >>= \(l, txtl) ->
@@ -37,7 +41,7 @@ parse [] = Nothing
 parse input =
   auxParse input
     >>= \(parsed, _) ->
-      if showTree parsed /= input
+      if showTree parsed /= filter (/= '\n') input
         then parse $ '`' : input
         else Just parsed
 
@@ -59,8 +63,14 @@ reduceStep input (Node (Node (Leaf K, x), y)) =
 reduceStep input (Node (Node (Leaf W, f), x)) =
   (Node (Node (f, x), x), False, input, "")
 
-reduceStep (h : t) (Node(Leaf I, Symbol s)) =
-  (if h == s then Leaf K else Node(Leaf C, Leaf K), False, t, "")
+reduceStep "" (Node (Leaf I, f)) =
+  (f, False, "", "")
+
+reduceStep (h : t) (Node (Leaf I, f)) =
+  (Node(f, Symbol h), False, t, "")
+
+reduceStep input (Node(Node(Leaf E, Symbol a), Symbol b)) =
+  (if a == b then Leaf K else Node(Leaf C, Leaf K), False, input, "")
 
 reduceStep input (Node (Node (Leaf O, Symbol s), x)) =
   (x, False, input, [s])
@@ -87,11 +97,25 @@ reduceAux input output t =
 reduce :: String -> Tree -> (Tree, String)
 reduce = flip reduceAux ""
 
+-- _______________________________DEBUG______________________________________
+-- reduceAux :: String -> String -> Tree -> (Tree, String)
+-- reduceAux input output t =
+--   if stable
+--     then (reduced, output ++ showTree reduced ++ "\n")
+--     else reduceAux next_input (output ++ showTree reduced ++ "\n") reduced
+--   where
+--     (reduced, stable, next_input, next_output) = reduceStep input t
+
+-- reduce :: String -> Tree -> (Tree, String)
+-- reduce s t = reduceAux s (showTree t ++ "\n") t
+-- ___________________________________________________________________________
+
+
 first :: (t -> a) -> (t, b) -> (a, b)
 first f (a, b) = (f a, b)
 
 interpret :: (String, String) -> (String, String)
-interpret (source, input) = maybe ("", "") (first showTree . reduce input) (parse source) 
+interpret (source, input) = maybe ("Nothing :(", "") (first showTree . reduce input) (parse source) 
 
 main :: IO ()
 main = do
