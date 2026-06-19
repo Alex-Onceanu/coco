@@ -9,23 +9,22 @@ using namespace std;
 
 int main()
 {
-    string buf = "`I\n";
-    char c = '8';
+    string buf = "```B`W`WK``CB`W`WK\n`I\n`W``C``C`E\\\\```O\\\\IO\n";
+    char c;
     while(cin.get(c))
     {
         string tmp(1, c);
-        buf += "`W``C``C`E" + tmp;
+        buf += "`W``C``C`E\\" + tmp;
         string buf2 = "";
         cin.get(c);
         while(c != '\n' and not cin.eof())
         {
-            const string ref = "BCKWIOE`";
             string tmp2(1, c);
-            buf2 = "``" + buf2 + (ref.find(c) != string::npos ? "O\\" : "O") + tmp2;
+            buf2 = "``" + buf2 + "O\\" + tmp2;
             cin.get(c);
         }
         buf += buf2 + "y\n";
     }
-    cout << buf << "n";
+    cout << buf << "``COn";
     return 0;
 }

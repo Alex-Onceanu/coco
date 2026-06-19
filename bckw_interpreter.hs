@@ -20,8 +20,7 @@ showCombinator c = case c of
 
 showTree :: Tree -> String
 showTree (Leaf c) = [showCombinator c]
-showTree (Symbol c) | c `elem` "BCKWIOE`" = '\\':[c]
-showTree (Symbol c) = [c]
+showTree (Symbol c) = '\\':[c]
 showTree (Node (l, r)) = "`" ++ showTree l ++ showTree r
 
 auxParse :: String -> Maybe (Tree, String)
@@ -38,12 +37,7 @@ auxParse [] = Nothing
 
 parse :: String -> Maybe Tree
 parse [] = Nothing
-parse input =
-  auxParse input
-    >>= \(parsed, _) ->
-      if showTree parsed /= filter (/= '\n') input
-        then parse $ '`' : input
-        else Just parsed
+parse input = auxParse input >>= Just . fst
 
 containsSymbol :: Tree -> Bool
 containsSymbol (Symbol _) = True
@@ -64,7 +58,7 @@ reduceStep input (Node (Node (Leaf W, f), x)) =
   (Node (Node (f, x), x), False, input, "")
 
 reduceStep "" (Node (Leaf I, f)) =
-  (f, False, "", "")
+  (Leaf I, False, "", "")
 
 reduceStep (h : t) (Node (Leaf I, f)) =
   (Node(f, Symbol h), False, t, "")
