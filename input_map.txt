@@ -20,11 +20,9 @@ F`CK
 <```B`BW``BBCB
 +``C`B`WK```B`BW``BBCB
 >``C``BC``B`BC``C``BC``B`BB``CB``B`B`C`WK`C`WKK`WK
-%``C``C`WK`K`CKK
+?``C``C`WK`K`CKK
 -`C``C`B`WK``C``BC``B`BC``C``BC``B`BB``CB``B`B`C`WK`C`WKK`WK
 *B
 =``B`B``C``C`WK`K`CKK`C``C`B`WK``C``BC``B`BC``C``BC``B`BB``CB``B`B`C`WK`C`WKK`WK
-;`KK
-:``C``BB``BC``B`C`WK`WK`WK
-?``C`B`WK`K`K`CK
-f```B``B`BW``BBC``CB``B`BW``BBC``B`B`C``B``B`BW``BBC`C``C`B`WK`K`K`CK``B`C``B``B`BW``BBC``CBK``CB`CK
+;`CK
+:``B``B`BW``BBC``B`BB`C`WK

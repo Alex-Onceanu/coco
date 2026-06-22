@@ -1,3 +1,5 @@
+import System.Environment
+
 -- B = \f g x -> f (g x)
 -- C = \f x y -> f y x
 -- K = \x y -> x
@@ -113,7 +115,8 @@ interpret (source, input) = maybe ("Nothing :(", "") (first showTree . reduce in
 
 main :: IO ()
 main = do
-    source <- readFile "coco_compiler.bckw"
+    which <- getArgs
+    source <- readFile $ head which
     input <- readFile "main.in" 
     let (reduced_str, out_str) = interpret (source, input) in do 
         writeFile "reduced.bckw" reduced_str 
