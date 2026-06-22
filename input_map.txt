@@ -6,7 +6,6 @@ TK
 F`CK
 &``CC`CK
 |``C`WKK
-!C
 0`CK
 1````B`BW``BBCB`CK
 2````B`BW``BBCB````B`BW``BBCB`CK
@@ -20,9 +19,11 @@ F`CK
 <```B`BW``BBCB
 +``C`B`WK```B`BW``BBCB
 >``C``BC``B`BC``C``BC``B`BB``CB``B`B`C`WK`C`WKK`WK
-?``C``C`WK`K`CKK
+%``C``C`WK`K`CKK
 -`C``C`B`WK``C``BC``B`BC``C``BC``B`BB``CB``B`B`C`WK`C`WKK`WK
-*B
 =``B`B``C``C`WK`K`CKK`C``C`B`WK``C``BC``B`BC``C``BC``B`BB``CB``B`B`C`WK`C`WKK`WK
 ;`CK
 :``B``B`BW``BBC``B`BB`C`WK
+?``C``C`WK`K`K`CKK
+@``B`C`B``C`WK`CK`B``B``B`BW``BBC``B`BB`C`WK
+#``C``BC``B`C`WK``C``BC``B`B``B`BW``BBC``C``B``B`BW``BBC`BB``B``B`BW``BBC``B`BB`C`WK`WK`CK

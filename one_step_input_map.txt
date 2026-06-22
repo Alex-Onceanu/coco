@@ -6,7 +6,6 @@ TK
 F`CK
 &``CCF
 |``CIT
-!C
 0`CK
 1`<0
 2`<1
@@ -20,9 +19,12 @@ F`CK
 <`SB
 +``C`BI<
 >``C``BC``B`BC``C``BC``B`BB``CB``B`B`CI`CIKI
-?``C``CI`KFT
+%``C``CI`KFT
 -`C``C`BI>
 *B
-=``B`B?-
+=``B`B%-
 ;`CK
 :``BS``B`BB`CI
+?``C``CI`K`K`CKT
+@``B`C`B``CI;`B:
+#``C``BC``B`CI``C``BC``B`BS``C``BS`BB:I;
