@@ -5,20 +5,20 @@ import System.Environment
 -- K = \x y -> x
 -- W = \f x -> f x x
 
--- I = \f -> f getc
--- O = \x f -> putc x; f
+-- G = \f -> f getc
+-- P = \x f -> putc x; f
 -- E = \a b -> (a == b)
-data Combinator = B | C | K | W | I | O | E
+data Combinator = B | C | K | W | G | P | E
 
 data Tree = Leaf Combinator | Symbol Char | Node (Tree, Tree)
 
 readCombinator :: Char -> Combinator
 readCombinator c = case c of
-  'B' -> B ; 'C' -> C ; 'K' -> K ; 'W' -> W ; 'I' -> I ; 'O' -> O ; 'E' -> E
+  'B' -> B ; 'C' -> C ; 'K' -> K ; 'W' -> W ; 'G' -> G ; 'P' -> P ; 'E' -> E
 
 showCombinator :: Combinator -> Char
 showCombinator c = case c of
-  B -> 'B' ; C -> 'C' ; K -> 'K' ; W -> 'W' ; I -> 'I' ; O -> 'O' ; E -> 'E'
+  B -> 'B' ; C -> 'C' ; K -> 'K' ; W -> 'W' ; G -> 'G' ; P -> 'P' ; E -> 'E'
 
 showTree :: Tree -> String
 showTree (Leaf c) = [showCombinator c]
@@ -28,7 +28,7 @@ showTree (Node (l, r)) = "`" ++ showTree l ++ showTree r
 auxParse :: String -> Maybe (Tree, String)
 auxParse ('\n' : t) = auxParse t
 auxParse ('\\':h:t) = Just (Symbol h, t)
-auxParse (h : t) | h `elem` "BCKWIOE" = Just (Leaf $ readCombinator h, t)
+auxParse (h : t) | h `elem` "BCKWGPE" = Just (Leaf $ readCombinator h, t)
 auxParse ('`' : t) =
   auxParse t
     >>= \(l, txtl) ->
@@ -59,16 +59,18 @@ reduceStep input (Node (Node (Leaf K, x), y)) =
 reduceStep input (Node (Node (Leaf W, f), x)) =
   (Node (Node (f, x), x), False, input, "")
 
-reduceStep "" (Node (Leaf I, f)) =
-  (Leaf I, False, "", "")
+reduceStep "" (Node (Leaf G, f)) =
+  (Leaf G, False, "", "")
 
-reduceStep (h : t) (Node (Leaf I, f)) =
+reduceStep (h : t) (Node (Leaf G, f)) =
   (Node(f, Symbol h), False, t, "")
 
 reduceStep input (Node(Node(Leaf E, Symbol a), Symbol b)) =
   (if a == b then Leaf K else Node(Leaf C, Leaf K), False, input, "")
+reduceStep input (Node(Node(Leaf E, _), _)) =
+  (Node(Leaf C, Leaf K), False, input, "")
 
-reduceStep input (Node (Node (Leaf O, Symbol s), x)) =
+reduceStep input (Node (Node (Leaf P, Symbol s), x)) =
   (x, False, input, [s])
 
 reduceStep input (Node (l, r))
@@ -116,8 +118,12 @@ interpret (source, input) = maybe ("Nothing :(", "") (first showTree . reduce in
 main :: IO ()
 main = do
     which <- getArgs
-    source <- readFile $ head which
-    input <- readFile "main.in" 
-    let (reduced_str, out_str) = interpret (source, input) in do 
-        writeFile "reduced.bckw" reduced_str 
-        writeFile "main.out" out_str
+    case which of
+      (f_source:f_input:f_reduced:f_output:t) -> do
+          source <- readFile f_source
+          input <- readFile f_input
+          let (reduced_str, out_str) = interpret (source, input) in do 
+              writeFile f_reduced reduced_str 
+              writeFile f_output out_str
+      [] -> error "Wrong usage. This exe needs 4 filepaths as argv : source, input, reduced, output"
+

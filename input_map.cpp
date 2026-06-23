@@ -9,7 +9,7 @@ using namespace std;
 
 int main()
 {
-    string buf = "```B`W`WK``CB`W`WK\n`I\n`W``C``C`E\\\\````O\\\\IO`C``BK`WK\n";
+    string buf = "```B`W`WK``CB`W`WK\n`G\n`W``C``C`E\\\\````P\\\\GP`C``BK`WK\n";
 
     char c;
     while(cin.get(c))
@@ -22,12 +22,12 @@ int main()
         while(c != '\n' and not cin.eof())
         {
             string tmp2(1, c);
-            buf2 = "``" + buf2 + "O\\" + tmp2;
+            buf2 = "``" + buf2 + "P\\" + tmp2;
             // buf3 = "``C" + buf3 + "\\" + tmp2;
             cin.get(c);
         }
         buf += buf2 + "`C``BK" + buf3 + '\n';
     }
-    cout << buf << "``CO``CKn";
+    cout << buf << "``CP``CKn";
     return 0;
 }
