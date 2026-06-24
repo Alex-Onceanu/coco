@@ -60,15 +60,16 @@ reduceStep input (Node (Node (Leaf W, f), x)) =
   (Node (Node (f, x), x), False, input, "")
 
 reduceStep "" (Node (Leaf G, f)) =
-  (Leaf G, False, "", "")
+  (Node(Leaf K, Node(Leaf C, Leaf K)), False, "", "")
+
+-- reduceStep "" (Leaf G) =
+--   (Symbol 'G', False, "", "")
 
 reduceStep (h : t) (Node (Leaf G, f)) =
   (Node(f, Symbol h), False, t, "")
 
 reduceStep input (Node(Node(Leaf E, Symbol a), Symbol b)) =
   (if a == b then Leaf K else Node(Leaf C, Leaf K), False, input, "")
-reduceStep input (Node(Node(Leaf E, _), _)) =
-  (Node(Leaf C, Leaf K), False, input, "")
 
 reduceStep input (Node (Node (Leaf P, Symbol s), x)) =
   (x, False, input, [s])
