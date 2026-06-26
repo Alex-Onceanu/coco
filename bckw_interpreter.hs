@@ -76,11 +76,11 @@ reduceStep input (Node (Node (Leaf P, Symbol s), x)) =
 
 reduceStep input (Node (l, r))
   | not stable_left = (Node (left, r), False, in_left, out_left)
-  | not stable_right = (Node (l, right), False, in_right, out_left ++ out_right)
-  | otherwise = (Node (l, r), True, in_right, out_left ++ out_right)
+  | not stable_right = (Node (l, right), False, in_right, out_right)
+  | otherwise = (Node (l, r), True, input, "")
   where
     (left, stable_left, in_left, out_left) = reduceStep input l
-    (right, stable_right, in_right, out_right) = reduceStep in_left r
+    (right, stable_right, in_right, out_right) = reduceStep input r
 
 reduceStep input h =
   (h, True, input, "")
