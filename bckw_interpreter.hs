@@ -41,11 +41,6 @@ parse :: String -> Maybe Tree
 parse [] = Nothing
 parse input = auxParse input >>= Just . fst
 
-containsSymbol :: Tree -> Bool
-containsSymbol (Symbol _) = True
-containsSymbol (Leaf _) = False
-containsSymbol (Node(l, r)) = containsSymbol l || containsSymbol r
-
 reduceStep :: String -> Tree -> (Tree, Bool, String, String)
 reduceStep input (Node (Node (Node (Leaf B, f), g), x)) =
   (Node (f, Node (g, x)), False, input, "")
@@ -93,8 +88,62 @@ reduceAux input output t =
   where
     (reduced, stable, next_input, next_output) = reduceStep input t
 
+-- reduce :: String -> Tree -> (Tree, String)
+-- reduce = flip reduceAux ""
+
+debtOfComb :: Num a => Combinator -> a
+debtOfComb B = 2
+debtOfComb C = 2
+debtOfComb K = 1
+debtOfComb W = 1
+debtOfComb G = 0
+debtOfComb P = 1
+debtOfComb E = 1
+
+quickReduce :: String -> Int -> Tree -> (Tree, Int, String, String)
+quickReduce input depth (Node (Node (Node (Leaf B, f), g), x)) =
+  quickReduce input depth (Node (f, Node (g, x)))
+
+quickReduce input depth (Node (Node (Node (Leaf C, f), x), y)) =
+  quickReduce input depth (Node (Node (f, y), x))
+
+quickReduce input depth (Node (Node (Leaf K, x), y)) =
+  quickReduce input depth x
+
+quickReduce input depth (Node (Node (Leaf W, f), x)) =
+  quickReduce input depth (Node (Node (f, x), x))
+
+quickReduce "" depth (Node (Leaf G, f)) =
+  quickReduce "" depth (Node(Leaf K, Node(Leaf C, Leaf K)))
+
+quickReduce (h : t) depth (Node (Leaf G, f)) =
+  quickReduce t depth (Node(f, Symbol h))
+
+quickReduce input depth (Node(Node(Leaf E, Symbol a), Symbol b)) =
+  quickReduce input depth (if a == b then Leaf K else Node(Leaf C, Leaf K))
+
+quickReduce input depth (Node (Node (Leaf P, Symbol s), x)) =
+  (xp, debt, inp, outp ++ [s])
+  where (xp, debt, inp, outp) = quickReduce input depth x
+
+quickReduce input depth (Leaf x) =
+  (Leaf x, debtOfComb x, input, "")
+
+quickReduce input depth (Symbol x) =
+  (Symbol x, depth + 2, input, "")
+
+quickReduce input depth (Node (l, r))
+  | debt == 0 = (hp, hdebt, hinput, loutput ++ houtput)
+  | debt > depth = (Node (lp, rp), debt - 1, rinput, loutput ++ routput)
+  | otherwise = (Node(lp, r), debt - 1, linput, loutput)
+  where
+    (lp, debt, linput, loutput) = quickReduce input (depth + 1) l
+    (hp, hdebt, hinput, houtput) = quickReduce linput depth (Node (lp, r))
+    (rp, _, rinput, routput) = quickReduce linput 0 r
+
 reduce :: String -> Tree -> (Tree, String)
-reduce = flip reduceAux ""
+reduce input root = (t, output) 
+  where (t, _, _, output) = quickReduce input 0 root
 
 -- _______________________________DEBUG______________________________________
 -- reduceAux :: String -> String -> Tree -> (Tree, String)
@@ -108,7 +157,6 @@ reduce = flip reduceAux ""
 -- reduce :: String -> Tree -> (Tree, String)
 -- reduce s t = reduceAux s (showTree t ++ "\n") t
 -- ___________________________________________________________________________
-
 
 first :: (t -> a) -> (t, b) -> (a, b)
 first f (a, b) = (f a, b)
