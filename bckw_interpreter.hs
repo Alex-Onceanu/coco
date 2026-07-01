@@ -1,130 +1,88 @@
-import System.Environment
+import Data.List.Utils
 
 -- B = \f g x -> f (g x)
 -- C = \f x y -> f y x
 -- K = \x y -> x
 -- W = \f x -> f x x
+data AST = B | C | K | W | Symbol Char | Node (AST, AST)
 
--- G = \f -> f getc
--- P = \x f -> putc x; f
--- E = \a b -> (a == b)
-data Combinator = B | C | K | W | G | P | E
+----------------------------------- aux functions ----------------------------------
 
-data Tree = Leaf Combinator | Symbol Char | Node (Tree, Tree)
+reduceStep :: AST -> (AST, Bool)
+reduceStep (Node (Node (Node (B, f), g), x)) = (Node (f, Node (g, x)), False)
+reduceStep (Node (Node (Node (C, f), x), y)) = (Node (Node (f, y), x), False)
+reduceStep (Node (Node (K, x), y)) = (x, False)
+reduceStep (Node (Node (W, f), x)) = (Node (Node (f, x), x), False)
 
-readCombinator :: Char -> Combinator
-readCombinator c = case c of
-  'B' -> B ; 'C' -> C ; 'K' -> K ; 'W' -> W ; 'G' -> G ; 'P' -> P ; 'E' -> E
-
-showCombinator :: Combinator -> Char
-showCombinator c = case c of
-  B -> 'B' ; C -> 'C' ; K -> 'K' ; W -> 'W' ; G -> 'G' ; P -> 'P' ; E -> 'E'
-
-showTree :: Tree -> String
-showTree (Leaf c) = [showCombinator c]
-showTree (Symbol c) = '\\':[c]
-showTree (Node (l, r)) = "`" ++ showTree l ++ showTree r
-
-auxParse :: String -> Maybe (Tree, String)
-auxParse ('\n' : t) = auxParse t
-auxParse ('\\':h:t) = Just (Symbol h, t)
-auxParse (h : t) | h `elem` "BCKWGPE" = Just (Leaf $ readCombinator h, t)
-auxParse ('`' : t) =
-  auxParse t
-    >>= \(l, txtl) ->
-      auxParse txtl
-        >>= \(r, txtr) -> Just (Node (l, r), txtr)
-auxParse (h : t) = Just (Symbol h, t)
-auxParse [] = Nothing
-
-parse :: String -> Maybe Tree
-parse [] = Nothing
-parse input = auxParse input >>= Just . fst
-
-containsSymbol :: Tree -> Bool
-containsSymbol (Symbol _) = True
-containsSymbol (Leaf _) = False
-containsSymbol (Node(l, r)) = containsSymbol l || containsSymbol r
-
-reduceStep :: String -> Tree -> (Tree, Bool, String, String)
-reduceStep input (Node (Node (Node (Leaf B, f), g), x)) =
-  (Node (f, Node (g, x)), False, input, "")
-
-reduceStep input (Node (Node (Node (Leaf C, f), x), y)) =
-  (Node (Node (f, y), x), False, input, "")
-
-reduceStep input (Node (Node (Leaf K, x), y)) =
-  (x, False, input, "")
-
-reduceStep input (Node (Node (Leaf W, f), x)) =
-  (Node (Node (f, x), x), False, input, "")
-
-reduceStep "" (Node (Leaf G, f)) =
-  (Node(Leaf K, Node(Leaf C, Leaf K)), False, "", "")
-
--- reduceStep "" (Leaf G) =
---   (Symbol 'G', False, "", "")
-
-reduceStep (h : t) (Node (Leaf G, f)) =
-  (Node(f, Symbol h), False, t, "")
-
-reduceStep input (Node(Node(Leaf E, Symbol a), Symbol b)) =
-  (if a == b then Leaf K else Node(Leaf C, Leaf K), False, input, "")
-
-reduceStep input (Node (Node (Leaf P, Symbol s), x)) =
-  (x, False, input, [s])
-
-reduceStep input (Node (l, r))
-  | not stable_left = (Node (left, r), False, in_left, out_left)
-  | not stable_right = (Node (l, right), False, in_right, out_right)
-  | otherwise = (Node (l, r), True, input, "")
+reduceStep (Node (l, r))
+  | not stable_left = (Node (left, r), False)
+  | not stable_right = (Node (l, right), False)
+  | otherwise = (Node (l, r), True)
   where
-    (left, stable_left, in_left, out_left) = reduceStep input l
-    (right, stable_right, in_right, out_right) = reduceStep input r
+    (left, stable_left) = reduceStep l
+    (right, stable_right) = reduceStep r
 
-reduceStep input h =
-  (h, True, input, "")
+reduceStep h = (h, True)
 
-reduceAux :: String -> String -> Tree -> (Tree, String)
-reduceAux input output t =
-  if stable
-    then (reduced, output ++ next_output)
-    else reduceAux next_input (output ++ next_output) reduced
-  where
-    (reduced, stable, next_input, next_output) = reduceStep input t
+parse :: String -> (AST, String)
+parse ('\n' : t) = parse t
+parse ('\\':h:t) = (Symbol h, t)
+parse ('B' : t) = (B, t)
+parse ('C' : t) = (C, t)
+parse ('K' : t) = (K, t)
+parse ('W' : t) = (W, t)
+parse ('`' : t) = (Node(l, r), txtr)
+  where 
+    (r, txtr) = parse txtl
+    (l, txtl) = parse t
+parse (h : t) = (Symbol h, t)
+parse [] = error "Too many backquotes !"
 
-reduce :: String -> Tree -> (Tree, String)
-reduce = flip reduceAux ""
+------------------------------------- private --------------------------------------
 
--- _______________________________DEBUG______________________________________
--- reduceAux :: String -> String -> Tree -> (Tree, String)
--- reduceAux input output t =
---   if stable
---     then (reduced, output ++ showTree reduced ++ "\n")
---     else reduceAux next_input (output ++ showTree reduced ++ "\n") reduced
---   where
---     (reduced, stable, next_input, next_output) = reduceStep input t
+-- to generate inputMap : 
+-- main = do
+--  str <- readFile "input_map.txt"
+--  print $ fmap (\(h:t) -> (h, t)) $ lines str
 
--- reduce :: String -> Tree -> (Tree, String)
--- reduce s t = reduceAux s (showTree t ++ "\n") t
--- ___________________________________________________________________________
+inputMap :: [(Char, String)]
+inputMap = [('I',"`WK"),('S',"``B`BW``BBC"),('U',"`WI"),('Y',"``BU``CBU"),(';',"`CK"),('&',"``CC;"),('|',"``CIK"),('^',"`SB"),('+',"``C`BI^"),('V',"``C``BC``B`BC``C``BC``B`BB``CB``B`B`CI`CIKI"),('%',"``C``CI`K;K"),('-',"`C``C`BIV"),('=',"``B`B%-"),(':',"``BS``B`BB`CI"),('L',"``BC``C``BC``B`CI``B`B`CBCI"),('?',"``C``CI`K`K`CKK"),('@',"``B`C`B``CI;`B:"),('#',"``C``BC``B`CI``C``BC``B`BS``C``BS`BB:I;"),(',',"``BC`CI"),('<',"``CIK"),('>',"``CI;")]
 
+developments :: [(String, String)]
+developments = fmap (\(a, b) -> ([a], b)) inputMap
 
-first :: (t -> a) -> (t, b) -> (a, b)
-first f (a, b) = (f a, b)
+factorizations :: [(String, String)]
+factorizations = [("``C``CI","``,"),("`W``B`C``BB``CI","``:"),("`W``B`CB","`^"),("`CK",";"),("``BU``CBU","Y"),("`WI","U"),("``B`BW``BBC","S"),("`WK","I")]
 
-interpret :: (String, String) -> (String, String)
-interpret (source, input) = maybe ("Nothing :(", "") (first showTree . reduce input) (parse source) 
+cocoToBCKW :: String -> String
+cocoToBCKW = (flip $ foldr (uncurry Data.List.Utils.replace)) developments
 
-main :: IO ()
-main = do
-    which <- getArgs
-    case which of
-      (f_source:f_input:f_reduced:f_output:t) -> do
-          source <- readFile f_source
-          input <- readFile f_input
-          let (reduced_str, out_str) = interpret (source, input) in do 
-              writeFile f_reduced reduced_str 
-              writeFile f_output out_str
-      [] -> error "Wrong usage. This exe needs 4 filepaths as argv : source, input, reduced, output"
+readBCKW :: String -> AST
+readBCKW [] = error "readBCKW error : empty input"
+readBCKW input = fst $ parse input
 
+interpretBCKW :: AST -> AST
+interpretBCKW t = if stable then reduced else interpretBCKW reduced
+  where (reduced, stable) = reduceStep t
+
+showBCKW :: AST -> String
+showBCKW B = "B"
+showBCKW C = "C"
+showBCKW K = "K"
+showBCKW W = "W"
+showBCKW (Symbol c) = '\\':[c]
+showBCKW (Node (l, r)) = "`" ++ showBCKW l ++ showBCKW r
+
+------------------------------------- public -----------------------------------------
+
+factorize :: String -> String
+factorize = (flip $ foldr (uncurry Data.List.Utils.replace)) factorizations
+
+developOnce :: Char -> String
+developOnce c = foldr (\(i, o) (h:t) -> if i == h then o else t) [c] inputMap
+
+-- interpretCocoOnce :: String -> String
+-- interpretCocoOnce = 
+
+interpretCoco :: String -> String
+interpretCoco = factorize . showBCKW . interpretBCKW . readBCKW . cocoToBCKW
