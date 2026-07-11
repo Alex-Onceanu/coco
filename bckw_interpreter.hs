@@ -7,10 +7,6 @@ import qualified Data.Map
 -- W = \f x -> f x x
 data AST = B | C | K | W | Symbol Char | Node (AST, AST)
 
--- Parenthesized expression
--- "ab(c(def)gh)ij" is SubExpr [Leaf "ab", SubExpr [Leaf "c", SubExpr [Leaf "def"], Leaf "gh"], Leaf "ij"]
-data StringTree = Leaf Char | SubExpr [StringTree]
-
 -------------------------------------------- data ----------------------------------
 
 -- to generate inputMap (cf io_map.hs) : 
@@ -73,14 +69,6 @@ parse (h : t) = (Symbol h, t)
 parse [] = error "Too many backquotes !"
 
 
-auxParseParenthesis :: StringTree -> String -> (StringTree, String)
-auxParseParenthesis acc (')' : t) = (acc, t)
-auxParseParenthesis (SubExpr l) ('(' : t) = (afterClosing, ta)
-  where 
-    (beforeClosing, tb) = auxParseParenthesis (SubExpr []) t
-    (afterClosing, ta)  = auxParseParenthesis (SubExpr $ l ++ [beforeClosing]) tb
-auxParseParenthesis (SubExpr l) (h : t) = auxParseParenthesis (SubExpr $ l ++ [Leaf h]) t
-auxParseParenthesis acc "" = (acc, "")
 
 ------------------------------------- private --------------------------------------
 
@@ -109,9 +97,6 @@ showBCKW W = "W"
 showBCKW (Symbol c) = [c]
 showBCKW (Node (l, r)) = "`" ++ showBCKW l ++ showBCKW r
 
-parseParenthesis :: String -> StringTree
-parseParenthesis = fst . auxParseParenthesis (SubExpr [])
-
 ------------------------------------- public -----------------------------------------
 
 factorize :: String -> String
@@ -125,12 +110,6 @@ interpretCocoOnce leftmost = factorize . showBCKW . (interpretBCKWNTimes leftmos
 
 interpretCoco :: String -> String
 interpretCoco = factorize . showBCKW . interpretBCKW . readBCKW . cocoToBCKW
-
-
-typeCheck :: String -> String
-typeCheck "" = ""
-typeCheck (h:t) = 
-
 
 
 main = print $ interpretCoco "```Y`:2K_"
