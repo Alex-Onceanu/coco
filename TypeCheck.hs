@@ -1,15 +1,17 @@
-module TypeCheck (Type(..), initTypeMap, readType, showType) where
+-- module TypeCheck (Type(..), initTypeMap, readType, showType) where
 
 import Data.Char (digitToInt, intToDigit, ord, isDigit, isLower)
-import Data.List (foldl1')
-import Data.Map (Map, fromList)
-import Data.Graph (Graph, Vertex, graphFromEdges)
+import Data.List (foldl1', groupBy, sortOn, partition)
+import qualified Data.Map as Map
+import qualified Data.Set as Set
+import Data.Graph (Graph, buildG)
 
 data Type =
     Arrow (Type, Type)
     | Axiom Char
     | Polymorphic Int
     | Parametric (Char, [Type])
+    deriving (Eq, Ord, Show)
 
 auxParseType :: Int -> Int -> String -> (Type, Int, String)
 auxParseType _ _ "" = error "This is not a type"
@@ -44,8 +46,8 @@ showType (Axiom c) = [c]
 showType (Polymorphic n) = [intToDigit (n + 9)]
 showType (Parametric (c, l)) = (intToDigit $ length l) : c : (foldl1' (++) $ fmap showType l)
 
-initTypeMap :: String -> Map Char Type
-initTypeMap s = fromList $ zip symbols types
+initTypeMap :: String -> Map.Map Char Type
+initTypeMap s = Map.fromList $ zip symbols types
     where
         l = lines s
         types = parseTypes 0 $ [t | (_:t) <- l]
@@ -66,23 +68,95 @@ readExpr = fst . auxReadExpr (SubExpr [])
         auxReadExpr (SubExpr l) (h : t) = auxReadExpr (SubExpr $ l ++ [Leaf h]) t
         auxReadExpr acc "" = (acc, "")
 
-type TypeGraph = (Graph, Vertex -> (Type, Int, Int), Int -> Maybe Vertex, Map (Vertex, Vertex) Char)
 
--- aaaaa faut tout changer
--- deja le truc est bcp trop gros faut encore + le decouper
--- et je pense qu'il vaut mieux faire ca avec 500 aux qu'avec des where pcq + habitué
--- il faut aussi stocker un Map Type Int pour associer un type à un "vertex" (qui est Int pas Vertex... )
--- pour que quand on croise 2 fois le meme type il le reconaisse
--- remplacer le "off" par ce map ..?
--- utiliser buildG au lieu de graphFromEdges, c'est bcp + simple
--- et gérer soi même les labels avec un Map Vertex Type et un Map (Vertex, Vertex) Char
-graphFromExpr :: Int -> Map Char Type -> Expr -> (TypeGraph, Int)
-graphFromExpr off types (Leaf c) = (graphFromEdges [[Axiom '_', 0, [off]], (types ! c, off, [])])
-graphFromExpr off types e = (g, typeFromVertex, vertexFromInt, fromList labels)
+unify :: Type -> Type -> Type -> Maybe Type
+unify tar a b = unifMap (Map.fromList []) a' b' >>= (\t -> Just $ polyToLocal $ replacePoly t tar)
+    where 
+        (a', b') = polyToGlobal (a, b)
+
+        polyToGlobal :: (Type, Type) -> (Type, Type)
+        polyToGlobal (a, b) = (a, addToAll b $ foldPoly max 0 a)
+
+        polyToLocal :: Type -> Type
+        polyToLocal t = addToAll t (1 - (foldPoly min (maxBound::Int) t))
+
+        foldPoly :: (Int -> Int -> Int) -> Int -> Type -> Int
+        foldPoly f e (Polymorphic a) = a
+        foldPoly f e (Arrow (inp, out)) = f (foldPoly f e inp) (foldPoly f e out)
+        foldPoly f e t = e
+
+        addToAll :: Type -> Int -> Type
+        addToAll (Polymorphic a) n = Polymorphic (a + n)
+        addToAll (Arrow (inp, out)) n = Arrow(addToAll inp n, addToAll out n)
+        addToAll t n = t
+
+        replacePoly :: Map.Map Int Type -> Type -> Type
+        replacePoly it (Polymorphic a) | Map.member a it = it Map.! a
+        replacePoly it (Arrow (inp, out)) = Arrow(replacePoly it inp, replacePoly it out)
+        replacePoly it t = t
+
+        unifMap :: (Map.Map Int Type) -> Type -> Type -> Maybe (Map.Map Int Type)
+        unifMap r (Axiom a) (Axiom b) = if a == b then Just r else Nothing
+        unifMap r (Parametric a) (Parametric b) = if a == b then Just r else Nothing 
+        unifMap r (Arrow (a1, a2)) (Arrow (b1, b2)) = unifMap r a1 b1 >>= (\p -> unifMap p a2 b2)
+        unifMap r (Polymorphic a) (Polymorphic b) | a == b = error "Debug error : same poly ID on both sides of unify"
+        unifMap r (Polymorphic a) b | Map.member a r = unifMap r (r Map.! a) b
+        unifMap r (Polymorphic a) b = Just (Map.insert a b r)
+        unifMap r b (Polymorphic a) = unifMap r (Polymorphic a) b
+        unifMap _ _ _ = Nothing
+
+
+appsGraph :: [Type] -> (Graph, Map.Map Int Type, Map.Map (Int, Int) [Int])
+appsGraph x = (buildG b ef, Map.fromList vf, Map.fromList wf)
     where
-        (g, typeFromVertex, vertexFromInt) = graphFromEdges neighbours
-        (neighbours, labels) = edgesFromExpr [] [] e
+        (ef, vf, wf) = aux off0 e0 v0 w0 ti0 ignore0 pt0
+        b = (0, length vf)
+        off0 = 1 + length pt0
+        v0 = fmap (\(h:_) -> h) g0
+        e0 = zip [0,0..] $ fmap (fst . (\(h:_) -> h)) g0
+        w0 = zip e0 $ fmap (fmap fst) g0
+        pt0 = fmap (\(h:t) -> (fmap fst (h:t), snd h)) $ g0
+        g0 = groupBy (\(_,a) (_,b) -> a == b) $ sortOn snd $ zip [1..] x
+        ti0 = Map.fromList $ fmap (\(a, b) -> (b, a)) v0
+        ignore0 = Map.fromList $ [(idi, Set.singleton idi) | (idi, _) <- v0]
         
-        edgesFromExpr v e (Leaf c) = 
-        edgesFromExpr v e (SubExpr []) = (v, e)
-        edgesFromExpr v e (SubExpr (h:t)) = 
+        aux :: Int -> [(Int, Int)] -> [(Int, Type)] -> [((Int, Int), [Int])] -> Map.Map Type Int -> Map.Map Int (Set.Set Int) -> [([Int], Type)] 
+            -> ([(Int, Int)], [(Int, Type)], [((Int, Int), [Int])])
+        aux off1 e v w ti ignore pt1 = 
+            case step off1 pt1 v of
+                (_, [], [], [], _) -> (e, v, w)
+                (off', e', v', w', ignore') -> aux off' (e ++ e') (v ++ v') (w ++ w') ti' ignore' pt' 
+                    where
+                        ti' = Map.union ti $ Map.fromList $ fmap (\(a, b) -> (b, a)) v'
+                        pt' = fmap (\(i, ty) -> ([i], ty)) v'
+            where
+                step :: Int -> [([Int], Type)] -> [(Int, Type)] -> 
+                    (Int, [(Int, Int)], [(Int, Type)], [((Int, Int), [Int])], Map.Map Int (Set.Set Int))
+
+                step off pt [] = (off, [], [], [], ignore)
+                step off pt ((currId, Arrow(inp, out)) : todo) =
+                    case [(i, t) | (i, Just t) <-
+                            fmap (\(i', t') -> (i', unify out inp t'))
+                            $ filter (\(ids', _) -> not $ any (\o -> Set.member o (ignore Map.! currId)) ids') pt] of
+                        [] -> step off pt todo
+                        l -> (off + nbNew, newE, newV, zip newE idss, ignWAdd)
+                            where
+                                newV = zip [off..] addedTypes
+                                newE1 = take nbNew $ zip (repeat currId) [off..]
+                                newE2 = zip (repeat currId) oldTargets
+                                newE = newE1 ++ newE2
+                                oldTargets = fmap (ti Map.!) old
+                                ignWAdd = Map.union ign' $ Map.fromList $ zip newIds $ fmap Set.singleton newIds
+                                newIds = fmap fst newV
+                                ign' = Map.update(\se->Just $ Set.union se $ Set.fromList $ fmap snd newE) currId ignore
+                                nbNew = length addedTypes
+                                (old, addedTypes) = partition (flip Map.member ti) newTypes
+                                (idss, newTypes) = unzip l'
+                                l' = fmap (\(a, b) -> (concat a, b)) 
+                                    $ fmap (\(h:t) -> (fmap fst (h:t), snd h)) $ groupBy (\(_,a) (_,b) -> a == b) 
+                                    $ sortOn snd l
+
+                step off pt (_:todo) = step off pt todo
+
+
+main = print $ appsGraph $ fmap readType ["Aab", "AcAdc", "X"]
