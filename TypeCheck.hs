@@ -68,14 +68,14 @@ readExpr = fst . auxReadExpr (SubExpr [])
         auxReadExpr (SubExpr l) (h : t) = auxReadExpr (SubExpr $ l ++ [Leaf h]) t
         auxReadExpr acc "" = (acc, "")
 
-
+-- first two inputs are in the same basis, third is not
 unify :: Type -> Type -> Type -> Maybe Type
-unify tar a b = unifMap (Map.fromList []) a' b' >>= (\t -> Just $ polyToLocal $ replacePoly t tar)
+unify tar au bu = unifMap (Map.fromList []) a' b' >>= (\t -> Just $ polyToLocal $ replacePoly t tar')
     where 
-        (a', b') = polyToGlobal (a, b)
+        (tar', a', b') = polyToGlobal tar au bu
 
-        polyToGlobal :: (Type, Type) -> (Type, Type)
-        polyToGlobal (a, b) = (a, addToAll b $ foldPoly max 0 a)
+        polyToGlobal :: Type -> Type -> Type -> (Type, Type, Type)
+        polyToGlobal x y z = (x, y, addToAll z $ max (foldPoly max 0 x) (foldPoly max 0 y))
 
         polyToLocal :: Type -> Type
         polyToLocal t = addToAll t (1 - (foldPoly min (maxBound::Int) t))
@@ -96,15 +96,14 @@ unify tar a b = unifMap (Map.fromList []) a' b' >>= (\t -> Just $ polyToLocal $ 
         replacePoly it t = t
 
         unifMap :: (Map.Map Int Type) -> Type -> Type -> Maybe (Map.Map Int Type)
-        unifMap r (Axiom a) (Axiom b) = if a == b then Just r else Nothing
-        unifMap r (Parametric a) (Parametric b) = if a == b then Just r else Nothing 
+        unifMap r (Axiom a) (Axiom b) | a == b = Just r
+        unifMap r (Parametric a) (Parametric b) | a == b = Just r 
+        unifMap r (Polymorphic a) (Polymorphic b) | a == b = Just r
         unifMap r (Arrow (a1, a2)) (Arrow (b1, b2)) = unifMap r a1 b1 >>= (\p -> unifMap p a2 b2)
-        unifMap r (Polymorphic a) (Polymorphic b) | a == b = error "Debug error : same poly ID on both sides of unify"
         unifMap r (Polymorphic a) b | Map.member a r = unifMap r (r Map.! a) b
         unifMap r (Polymorphic a) b = Just (Map.insert a b r)
         unifMap r b (Polymorphic a) = unifMap r (Polymorphic a) b
         unifMap _ _ _ = Nothing
-
 
 appsGraph :: [Type] -> (Graph, Map.Map Int Type, Map.Map (Int, Int) [Int])
 appsGraph x = (buildG b ef, Map.fromList vf, Map.fromList wf)
@@ -118,37 +117,43 @@ appsGraph x = (buildG b ef, Map.fromList vf, Map.fromList wf)
         pt0 = fmap (\(h:t) -> (fmap fst (h:t), snd h)) $ g0
         g0 = groupBy (\(_,a) (_,b) -> a == b) $ sortOn snd $ zip [1..] x
         ti0 = Map.fromList $ fmap (\(a, b) -> (b, a)) v0
-        ignore0 = Map.fromList $ [(idi, Set.singleton idi) | (idi, _) <- v0]
+        ignore0 = Map.fromList $ [(idi, (1, Set.singleton idi)) | (idi, _) <- v0]
+        maxDepth = length x
         
-        aux :: Int -> [(Int, Int)] -> [(Int, Type)] -> [((Int, Int), [Int])] -> Map.Map Type Int -> Map.Map Int (Set.Set Int) -> [([Int], Type)] 
+        aux :: Int -> [(Int, Int)] -> [(Int, Type)] -> [((Int, Int), [Int])] -> Map.Map Type Int -> Map.Map Int (Int, Set.Set Int) -> [([Int], Type)] 
             -> ([(Int, Int)], [(Int, Type)], [((Int, Int), [Int])])
         aux off1 e v w ti ignore pt1 = 
             case step off1 pt1 v of
                 (_, [], [], [], _) -> (e, v, w)
-                (off', e', v', w', ignore') -> aux off' (e ++ e') (v ++ v') (w ++ w') ti' ignore' pt' 
+                (off', e', v', w', ignore') -> aux off' (e ++ e') (v ++ v') (w ++ w') ti' ignore' (pt' ++ pt1) 
                     where
                         ti' = Map.union ti $ Map.fromList $ fmap (\(a, b) -> (b, a)) v'
                         pt' = fmap (\(i, ty) -> ([i], ty)) v'
             where
                 step :: Int -> [([Int], Type)] -> [(Int, Type)] -> 
-                    (Int, [(Int, Int)], [(Int, Type)], [((Int, Int), [Int])], Map.Map Int (Set.Set Int))
+                    (Int, [(Int, Int)], [(Int, Type)], [((Int, Int), [Int])], Map.Map Int (Int, Set.Set Int))
 
                 step off pt [] = (off, [], [], [], ignore)
                 step off pt ((currId, Arrow(inp, out)) : todo) =
                     case [(i, t) | (i, Just t) <-
                             fmap (\(i', t') -> (i', unify out inp t'))
-                            $ filter (\(ids', _) -> not $ any (\o -> Set.member o (ignore Map.! currId)) ids') pt] of
+                            $ filter (\(ids', _) -> 
+                                (maxDepth >= (fst (ignore Map.! currId)) + (minimum $ fmap (fst . (ignore Map.!)) ids')) 
+                                && (not $ any (\o -> Set.member o (snd $ ignore Map.! currId)) ids')) pt] of
                         [] -> step off pt todo
                         l -> (off + nbNew, newE, newV, zip newE idss, ignWAdd)
                             where
+                                currDepth = fst $ ignore Map.! currId
                                 newV = zip [off..] addedTypes
                                 newE1 = take nbNew $ zip (repeat currId) [off..]
                                 newE2 = zip (repeat currId) oldTargets
                                 newE = newE1 ++ newE2
                                 oldTargets = fmap (ti Map.!) old
-                                ignWAdd = Map.union ign' $ Map.fromList $ zip newIds $ fmap Set.singleton newIds
+                                ignWAdd = Map.union ign' $ Map.fromList $ zip newIds 
+                                        $ zip (fmap ((currDepth +) . minimum . (fmap (fst . (ignore Map.!)))) idss) $ fmap Set.singleton newIds
                                 newIds = fmap fst newV
-                                ign' = Map.update(\se->Just $ Set.union se $ Set.fromList $ fmap snd newE) currId ignore
+                                ign' = Map.update (\(de, se) -> Just $ (de,
+                                    Set.union se $ Set.fromList $ fmap fst newV ++ concat idss)) currId ignore
                                 nbNew = length addedTypes
                                 (old, addedTypes) = partition (flip Map.member ti) newTypes
                                 (idss, newTypes) = unzip l'
@@ -159,4 +164,4 @@ appsGraph x = (buildG b ef, Map.fromList vf, Map.fromList wf)
                 step off pt (_:todo) = step off pt todo
 
 
-main = print $ appsGraph $ fmap readType ["Aab", "AcAdc", "X"]
+main = print $ appsGraph $ fmap readType ["AaAab", "Aab", "X"]
