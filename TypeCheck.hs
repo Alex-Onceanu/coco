@@ -135,11 +135,7 @@ appsGraph x = (buildG b ef, Map.fromList vf, Map.fromList wf)
 
                 step off pt [] = (off, [], [], [], ignore)
                 step off pt ((currId, Arrow(inp, out)) : todo) =
-                    case [(i, t) | (i, Just t) <-
-                            fmap (\(i', t') -> (i', unify out inp t'))
-                            $ filter (\(ids', _) -> 
-                                (maxDepth >= (fst (ignore Map.! currId)) + (minimum $ fmap (fst . (ignore Map.!)) ids')) 
-                                && (not $ any (\o -> Set.member o (snd $ ignore Map.! currId)) ids')) pt] of
+                    case unifiable of
                         [] -> step off pt todo
                         l -> (off + nbNew, newE, newV, zip newE idss, ignWAdd)
                             where
@@ -160,8 +156,13 @@ appsGraph x = (buildG b ef, Map.fromList vf, Map.fromList wf)
                                 l' = fmap (\(a, b) -> (concat a, b)) 
                                     $ fmap (\(h:t) -> (fmap fst (h:t), snd h)) $ groupBy (\(_,a) (_,b) -> a == b) 
                                     $ sortOn snd l
+                        where
+                            unifiable = filter (not . null . fst) 
+                                [(filter isLegal i, t) | (i, Just t) <- fmap (\(i', t') -> (i', unify out inp t')) pt]
+                            isLegal j = ((fst $ ignore Map.! currId) + (fst $ ignore Map.! j) <= maxDepth) 
+                                        && (not $ Set.member j (snd $ ignore Map.! currId))
 
                 step off pt (_:todo) = step off pt todo
 
 
-main = print $ appsGraph $ fmap readType ["AaAab", "Aab", "X"]
+main = print $ appsGraph $ fmap readType ["AaAba", "AAabAab", "X", "AXY", "Aaa"]
