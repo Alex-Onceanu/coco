@@ -78,7 +78,15 @@ unify tar au bu = unifMap (Map.fromList []) a' b' >>= (\t -> Just $ polyToLocal 
         polyToGlobal x y z = (x, y, addToAll z $ max (foldPoly max 0 x) (foldPoly max 0 y))
 
         polyToLocal :: Type -> Type
-        polyToLocal t = addToAll t (1 - (foldPoly min (maxBound::Int) t))
+        polyToLocal t = (\(a, _, _) -> a) $ aux 1 (Map.fromList []) t
+            where 
+                aux n m (Polymorphic a) | Map.member a m = (Polymorphic (m Map.! a), n, m)
+                aux n m (Polymorphic a) = (Polymorphic n, n + 1, Map.insert a n m)
+                aux n m (Arrow (inp, out)) = (Arrow(inp', out'), n'', m'')
+                    where 
+                        (inp', n', m') = aux n m inp
+                        (out', n'', m'') = aux n' m' out
+                aux n m t = (t, n, m)
 
         foldPoly :: (Int -> Int -> Int) -> Int -> Type -> Int
         foldPoly f e (Polymorphic a) = a
@@ -110,7 +118,7 @@ appsGraph x = (buildG b ef, Map.fromList vf, Map.fromList wf)
     where
         (ef, vf, wf) = aux off0 e0 v0 w0 ti0 ignore0 pt0
         b = (0, length vf)
-        off0 = 1 + length pt0
+        off0 = 1 + maxDepth
         v0 = fmap (\(h:_) -> h) g0
         e0 = zip [0,0..] $ fmap (fst . (\(h:_) -> h)) g0
         w0 = zip e0 $ fmap (fmap fst) g0
@@ -146,7 +154,8 @@ appsGraph x = (buildG b ef, Map.fromList vf, Map.fromList wf)
                                 newE = newE1 ++ newE2
                                 oldTargets = fmap (ti Map.!) old
                                 ignWAdd = Map.union ign' $ Map.fromList $ zip newIds 
-                                        $ zip (fmap ((currDepth +) . minimum . (fmap (fst . (ignore Map.!)))) idss) $ fmap Set.singleton newIds
+                                        $ zip (fmap ((currDepth +) . minimum . (fmap (fst .(ignore Map.!). repr))) idss)
+                                        $ fmap Set.singleton newIds
                                 newIds = fmap fst newV
                                 ign' = Map.update (\(de, se) -> Just $ (de,
                                     Set.union se $ Set.fromList $ fmap fst newV ++ concat idss)) currId ignore
@@ -157,12 +166,12 @@ appsGraph x = (buildG b ef, Map.fromList vf, Map.fromList wf)
                                     $ fmap (\(h:t) -> (fmap fst (h:t), snd h)) $ groupBy (\(_,a) (_,b) -> a == b) 
                                     $ sortOn snd l
                         where
-                            unifiable = filter (not . null . fst) 
-                                [(filter isLegal i, t) | (i, Just t) <- fmap (\(i', t') -> (i', unify out inp t')) pt]
+                            unifiable = filter (not . null . fst) [(filter (isLegal . repr) i, t) 
+                                | (i, Just t) <- fmap (\(i', t') -> (i', unify out inp t')) pt]
                             isLegal j = ((fst $ ignore Map.! currId) + (fst $ ignore Map.! j) <= maxDepth) 
                                         && (not $ Set.member j (snd $ ignore Map.! currId))
+                            repr j = if Map.member j ignore then j else ti Map.! (x !! (j - 1))
 
                 step off pt (_:todo) = step off pt todo
 
-
-main = print $ appsGraph $ fmap readType ["AaAba", "AAabAab", "X", "AXY", "Aaa"]
+main = print $ appsGraph $ fmap readType ["AXY", "AXY", "Aab"]
