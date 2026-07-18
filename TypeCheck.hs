@@ -5,6 +5,7 @@ import Data.List (foldl1', groupBy, sortOn, partition)
 import qualified Data.Map as Map
 import qualified Data.Set as Set
 import Data.Graph (Graph, buildG)
+import Data.Array ((!))
 
 data Type =
     Arrow (Type, Type)
@@ -117,7 +118,7 @@ appsGraph :: [Type] -> (Graph, Map.Map Int Type, Map.Map (Int, Int) [Int])
 appsGraph x = (buildG b ef, Map.fromList vf, Map.fromList wf)
     where
         (ef, vf, wf) = aux off0 e0 v0 w0 ti0 ignore0 pt0
-        b = (0, length vf)
+        b = (0, maximum $ fmap fst vf)
         off0 = 1 + maxDepth
         v0 = fmap (\(h:_) -> h) g0
         e0 = zip [0,0..] $ fmap (fst . (\(h:_) -> h)) g0
@@ -175,4 +176,39 @@ appsGraph x = (buildG b ef, Map.fromList vf, Map.fromList wf)
 
                 step off pt (_:todo) = step off pt todo
 
-main = print $ appsGraph $ fmap readType ["Aab", "AaAab", "Aab"]
+allPaths :: Graph -> Map.Map (Int, Int) [Int] -> Int -> Int -> [[Int]]
+allPaths _ _ src tar | tar == src = [[]]
+allPaths g w src tar = concat $ fmap (\n -> couples (w Map.! (src, n)) $ allPaths g w n tar) $ g ! src
+    where 
+        couples :: [Int] -> [[Int]] -> [[Int]]
+        couples a b = [i:j | i <- a, j <- b]
+
+vertexToPath :: Graph -> Map.Map Int Type -> Map.Map (Int, Int) [Int] -> Map.Map Int [[Int]]
+vertexToPath g v w = Map.fromList $ zip nodes $ fmap (allPaths g w 0) nodes
+    where nodes = fmap fst $ Map.toList v 
+
+developVertexToPath :: Int -> Map.Map Int [[Int]] -> Map.Map Int [[Int]]
+developVertexToPath thresh m = flip Map.map m (concat . (fmap intercalateAll))
+    where 
+        intercalateAll :: [Int] -> [[Int]]
+        intercalateAll l = fmap ((h ++) . (foldr (++) [])) 
+            $ sequence 
+            $ fmap (\(a, b) -> fmap (++ b) $ m Map.! a) t
+            where 
+                (h, t) = splitButKeep l
+
+        splitButKeep :: [Int] -> ([Int], [(Int, [Int])])
+        splitButKeep l = (snd h, t)
+            where 
+                h : t = zip (0:(filter (> thresh) l)) (splitOn (> thresh) l)
+
+        splitOn :: (a -> Bool) -> [a] -> [[a]]
+        splitOn f s = let (h, t) = break f s in 
+            case t of 
+                [] -> [h]
+                who : sNext -> h : (splitOn f sNext)
+
+main = print $ developVertexToPath 3 vp
+    where 
+        vp = vertexToPath g v w
+        (g, v, w) = appsGraph $ fmap readType ["Aab", "X", "AYZ"]
