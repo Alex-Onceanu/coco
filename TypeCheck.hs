@@ -152,16 +152,17 @@ appsGraph x = (buildG b ef, Map.fromList vf, Map.fromList wf)
                                 newE1 = take nbNew $ zip (repeat currId) [off..]
                                 newE2 = zip (repeat currId) oldTargets
                                 newE = newE1 ++ newE2
-                                oldTargets = fmap (ti Map.!) old
+                                oldTargets = fmap (ti Map.!) oldTypes
                                 ignWAdd = Map.union ign' $ Map.fromList $ zip newIds 
-                                        $ zip (fmap ((currDepth +) . minimum . (fmap (fst .(ignore Map.!). repr))) idss)
+                                        $ zip (fmap ((currDepth +).minimum.(fmap $ fst.(ignore Map.!).repr)) addedIdss) 
                                         $ fmap Set.singleton newIds
                                 newIds = fmap fst newV
                                 ign' = Map.update (\(de, se) -> Just $ (de,
                                     Set.union se $ Set.fromList $ fmap fst newV ++ concat idss)) currId ignore
                                 nbNew = length addedTypes
-                                (old, addedTypes) = partition (flip Map.member ti) newTypes
-                                (idss, newTypes) = unzip l'
+                                ((_, oldTypes), (addedIdss, addedTypes)) = (unzip oldl', unzip newl')
+                                (oldl', newl') = partition ((flip Map.member ti) . snd) l'
+                                (idss, _) = unzip l'
                                 l' = fmap (\(a, b) -> (concat a, b)) 
                                     $ fmap (\(h:t) -> (fmap fst (h:t), snd h)) $ groupBy (\(_,a) (_,b) -> a == b) 
                                     $ sortOn snd l
@@ -174,4 +175,4 @@ appsGraph x = (buildG b ef, Map.fromList vf, Map.fromList wf)
 
                 step off pt (_:todo) = step off pt todo
 
-main = print $ appsGraph $ fmap readType ["AXY", "AXY", "Aab"]
+main = print $ appsGraph $ fmap readType ["Aab", "AaAab", "Aab"]
