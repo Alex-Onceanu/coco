@@ -1,5 +1,5 @@
 all:
-	ghc -package MissingH -package containers -package array TypeCheck.hs -o TypeCheck.exe
+	ghc -package MissingH -package containers -package array TypeCheck.hs -O3 -o TypeCheck.exe
 	time ./TypeCheck.exe
 
 clean:

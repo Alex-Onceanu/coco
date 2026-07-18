@@ -1,11 +1,12 @@
 -- module TypeCheck (Type(..), initTypeMap, readType, showType) where
 
 import Data.Char (digitToInt, intToDigit, ord, isDigit, isLower)
-import Data.List (foldl1', groupBy, sortOn, partition)
+import Data.List (foldl1', groupBy, sort, sortOn, partition)
 import qualified Data.Map as Map
 import qualified Data.Set as Set
 import Data.Graph (Graph, buildG)
 import Data.Array ((!))
+import Data.Maybe (isJust)
 
 data Type =
     Arrow (Type, Type)
@@ -109,9 +110,10 @@ unify tar au bu = unifMap (Map.fromList []) a' b' >>= (\t -> Just $ polyToLocal 
         unifMap r (Parametric a) (Parametric b) | a == b = Just r 
         unifMap r (Polymorphic a) (Polymorphic b) | a == b = Just r
         unifMap r (Arrow (a1, a2)) (Arrow (b1, b2)) = unifMap r a1 b1 >>= (\p -> unifMap p a2 b2)
-        unifMap r (Polymorphic a) b | Map.member a r = unifMap r (r Map.! a) b
+        unifMap r (Polymorphic a) b | Map.member a r = 
+            if isJust $ unifMap Map.empty (r Map.! a) b then Just r else Nothing
         unifMap r (Polymorphic a) b = Just (Map.insert a b r)
-        unifMap r b (Polymorphic a) = unifMap r (Polymorphic a) b
+        unifMap r b (Polymorphic a) = Just r
         unifMap _ _ _ = Nothing
 
 appsGraph :: [Type] -> (Graph, Map.Map Int Type, Map.Map (Int, Int) [Int])
@@ -208,7 +210,15 @@ developVertexToPath thresh m = flip Map.map m (concat . (fmap intercalateAll))
                 [] -> [h]
                 who : sNext -> h : (splitOn f sNext)
 
-main = print $ developVertexToPath 3 vp
+developUntilStable :: Int -> Map.Map Int [[Int]] -> Map.Map Int [[Int]]
+developUntilStable thresh m = if m == m' then Map.map (filter (distinct . sort)) m else developUntilStable thresh m'
+    where
+        m' = developVertexToPath thresh m
+        distinct :: [Int] -> Bool
+        distinct [] = True
+        distinct ([h]) = True
+        distinct (a:b:t) = a /= b && distinct (b:t)
+
+main = print $ (g, v, w) 
     where 
-        vp = vertexToPath g v w
-        (g, v, w) = appsGraph $ fmap readType ["Aab", "X", "AYZ"]
+        (g, v, w) = appsGraph $ fmap readType ["AAabAAbcAac", "AaAba", "AAaAbcAbAac", "AAaAabAab"]
