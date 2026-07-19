@@ -157,7 +157,7 @@ appsGraph x = (buildG b ef, Map.fromList vf, Map.fromList wf)
                                 newE = newE1 ++ newE2
                                 oldTargets = fmap (ti Map.!) oldTypes
                                 ignWAdd = Map.union ign' $ Map.fromList $ zip newIds 
-                                        $ zip (fmap ((currDepth +).minimum.(fmap $ fst.(ignore Map.!).repr)) addedIdss) 
+                                        $ zip (fmap (((1 + currDepth) +).minimum.(fmap $ fst.(ignore Map.!).repr)) addedIdss) 
                                         $ fmap Set.singleton newIds
                                 newIds = fmap fst newV
                                 ign' = Map.update (\(de, se) -> Just $ (de,
@@ -178,47 +178,54 @@ appsGraph x = (buildG b ef, Map.fromList vf, Map.fromList wf)
 
                 step off pt (_:todo) = step off pt todo
 
-allPaths :: Graph -> Map.Map (Int, Int) [Int] -> Int -> Int -> [[Int]]
-allPaths _ _ src tar | tar == src = [[]]
-allPaths g w src tar = concat $ fmap (\n -> couples (w Map.! (src, n)) $ allPaths g w n tar) $ g ! src
-    where 
-        couples :: [Int] -> [[Int]] -> [[Int]]
-        couples a b = [i:j | i <- a, j <- b]
-
-vertexToPath :: Graph -> Map.Map Int Type -> Map.Map (Int, Int) [Int] -> Map.Map Int [[Int]]
-vertexToPath g v w = Map.fromList $ zip nodes $ fmap (allPaths g w 0) nodes
-    where nodes = fmap fst $ Map.toList v 
-
-developVertexToPath :: Int -> Map.Map Int [[Int]] -> Map.Map Int [[Int]]
-developVertexToPath thresh m = flip Map.map m (concat . (fmap intercalateAll))
-    where 
-        intercalateAll :: [Int] -> [[Int]]
-        intercalateAll l = fmap ((h ++) . (foldr (++) [])) 
-            $ sequence 
-            $ fmap (\(a, b) -> fmap (++ b) $ m Map.! a) t
-            where 
-                (h, t) = splitButKeep l
-
-        splitButKeep :: [Int] -> ([Int], [(Int, [Int])])
-        splitButKeep l = (snd h, t)
-            where 
-                h : t = zip (0:(filter (> thresh) l)) (splitOn (> thresh) l)
-
-        splitOn :: (a -> Bool) -> [a] -> [[a]]
-        splitOn f s = let (h, t) = break f s in 
-            case t of 
-                [] -> [h]
-                who : sNext -> h : (splitOn f sNext)
-
-developUntilStable :: Int -> Map.Map Int [[Int]] -> Map.Map Int [[Int]]
-developUntilStable thresh m = if m == m' then Map.map (filter (distinct . sort)) m else developUntilStable thresh m'
+stableVertexToPath :: Int -> Graph -> Map.Map Int Type -> Map.Map (Int, Int) [Int] -> Map.Map Int [[Int]]
+stableVertexToPath lx g v w = developUntilStable lx $ vertexToPath g v w 
     where
-        m' = developVertexToPath thresh m
-        distinct :: [Int] -> Bool
-        distinct [] = True
-        distinct ([h]) = True
-        distinct (a:b:t) = a /= b && distinct (b:t)
+        allPaths :: Set.Set Int -> Graph -> Map.Map (Int, Int) [Int] -> Int -> Int -> [[Int]]
+        allPaths _ _ _ src tar | tar == src = [[]]
+        allPaths seen g w src tar = concat 
+            $ fmap (\n -> couples (w Map.! (src, n)) 
+            $ allPaths (Set.insert src seen) g w n tar) 
+            $ filter (not . (flip Set.member seen))
+            $ g ! src
+            where 
+                couples :: [Int] -> [[Int]] -> [[Int]]
+                couples a b = [i:j | i <- a, j <- b]
 
-main = print $ (g, v, w) 
+        vertexToPath :: Graph -> Map.Map Int Type -> Map.Map (Int, Int) [Int] -> Map.Map Int [[Int]]
+        vertexToPath g v w = Map.fromList $ zip nodes $ fmap (allPaths (Set.singleton 0) g w 0) nodes
+            where nodes = fmap fst $ Map.toList v 
+
+        developVertexToPath :: Int -> Map.Map Int [[Int]] -> Map.Map Int [[Int]]
+        developVertexToPath thresh m = flip Map.map m (concat . (fmap intercalateAll))
+            where 
+                intercalateAll :: [Int] -> [[Int]]
+                intercalateAll l = fmap ((h ++) . (foldr (++) [])) 
+                    $ sequence 
+                    $ fmap (\(a, b) -> fmap (++ b) $ m Map.! a) t
+                    where 
+                        (h, t) = splitButKeep l
+
+                splitButKeep :: [Int] -> ([Int], [(Int, [Int])])
+                splitButKeep l = (snd h, t)
+                    where 
+                        h : t = zip (0:(filter (> thresh) l)) (splitOn (> thresh) l)
+
+                splitOn :: (a -> Bool) -> [a] -> [[a]]
+                splitOn f s = let (h, t) = break f s in 
+                    case t of 
+                        [] -> [h]
+                        who : sNext -> h : (splitOn f sNext)
+
+        developUntilStable :: Int -> Map.Map Int [[Int]] -> Map.Map Int [[Int]]
+        developUntilStable thresh m = if m == m' then m else developUntilStable thresh m'
+            where
+                m' = Map.map (filter (distinct . sort)) $ developVertexToPath thresh m
+                distinct :: [Int] -> Bool
+                distinct [] = True
+                distinct ([h]) = True
+                distinct (a:b:t) = a /= b && distinct (b:t)
+
+main = print $ stableVertexToPath 4 g v w
     where 
         (g, v, w) = appsGraph $ fmap readType ["AAabAAbcAac", "AaAba", "AAaAbcAbAac", "AAaAabAab"]
