@@ -129,15 +129,15 @@ appsGraph x = (buildG b ef, Map.fromList vf, Map.fromList wf)
     where
         (ef, vf, wf) = aux off0 e0 v0 w0 ti0 ignore0 pt0
         b = (0, maximum $ fmap fst vf)
-        off0 = 1 + maxDepth
+        off0 = maxDepth + 1
         v0 = fmap (\(h:_) -> h) g0
         e0 = zip [0,0..] $ fmap (fst . (\(h:_) -> h)) g0
         w0 = zip e0 $ fmap (fmap fst) g0
         pt0 = fmap (\(h:t) -> (fmap fst (h:t), snd h)) $ g0
         g0 = groupBy eqSnd $ sortOn snd $ zip [1..] x
         ti0 = Map.fromList $ fmap (\(a, b) -> (b, a)) v0
-        ignore0 = Map.fromList $ [(idi, (0, Set.singleton idi)) | (idi, _) <- v0]
-        maxDepth = length x
+        ignore0 = Map.fromList $ [(idi, (1, Set.singleton idi)) | (idi, _) <- v0]
+        maxDepth = length x - 1
         
         aux :: Int -> [(Int, Int)] -> [(Int, Type)] -> [((Int, Int), [Int])] -> Map.Map Type Int -> Map.Map Int (Int, Set.Set Int) -> [([Int], Type)] 
             -> ([(Int, Int)], [(Int, Type)], [((Int, Int), [Int])])
@@ -165,7 +165,7 @@ appsGraph x = (buildG b ef, Map.fromList vf, Map.fromList wf)
                                 newE = newE1 ++ newE2
                                 oldTargets = fmap (ti Map.!) oldTypes
                                 ignWAdd = Map.union ign' $ Map.fromList $ zip newIds 
-                                        $ zip (fmap (((1 + currDepth) +).minimum.(fmap $ fst.(ignore Map.!).repr)) addedIdss) 
+                                        $ zip (fmap ((currDepth +).minimum.(fmap $ fst.(ignore Map.!).repr)) addedIdss) 
                                         $ fmap Set.singleton newIds
                                 newIds = fmap fst newV
                                 ign' = Map.update (\(de, se) -> Just $ (de,
@@ -273,9 +273,14 @@ fullPath lx g w vp prio0 = (\(a, b, _) -> (reverse a, b)) $ auxPath 0 Set.empty 
         leftMost (l : t) = case sortOn (\(_, _, c) -> c) $ filter (not . null . (\(a, _, _) -> a)) l of 
             [] -> leftMost t
             [x] -> x
-            ((h1, d1, e1) : (h2, _, e2) : _) -> 
-                if e1 /= e2 then (h1, d1, e1)
-                else error $ "Ambiguity between " ++ show h1 ++ " and " ++ show h2
+            t' -> disambiguate t'
+
+        disambiguate :: [([Expr Int], Int, Int)] ->  ([Expr Int], Int, Int)
+        disambiguate [x] = x
+        disambiguate ((h1, d1, e1) : (h2, d2, e2) : t) =
+            if e1 /= e2 then (h1, d1, e1)
+            else if h1 == h2 then disambiguate $ (h2,d2,e2) : t
+            else error $ "Ambiguity between " ++ show h1 ++ " and " ++ show h2
 
         -- groups by error nb asc.
         sortPrio :: [[Int]] -> [(Int, Expr Int)] -> [[((Int, Expr Int), Int)]]
@@ -324,4 +329,4 @@ typeCheck typeFromChar src = case typeCheckExpr $ readExpr src of
         mapExpr f (Leaf a) = f a
         mapExpr f (SubExpr l) = SubExpr $ fmap (mapExpr f) l
 
-main = print $ typeCheck (initTypeMap "aAXY\nbABACX\ncB\ndADC\neD") "daec"
+main = print $ typeCheck (initTypeMap "BAAabAAbcAac\nKAaAba\nCAAaAbcAbAac\nWAAaAabAab") "KKKKBBBCCW"
