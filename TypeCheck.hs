@@ -1,12 +1,12 @@
 -- module TypeCheck (Type(..), initTypeMap, readType, showType) where
 
 import Data.Char (digitToInt, intToDigit, ord, isDigit, isLower)
-import Data.List (foldl1', groupBy, sort, sortOn, partition)
+import Data.List (foldl1', groupBy, group, sort, sortOn, partition)
 import qualified Data.Map as Map
 import qualified Data.Set as Set
 import Data.Graph (Graph, buildG)
 import Data.Array ((!))
-import Data.Maybe (isJust)
+import Data.Maybe (isJust, isNothing, fromJust)
 
 data Type =
     Arrow (Type, Type)
@@ -14,6 +14,12 @@ data Type =
     | Polymorphic Int
     | Parametric (Char, [Type])
     deriving (Eq, Ord, Show)
+
+showType :: Type -> String
+showType (Arrow (t1, t2)) = "A" ++ (showType t1) ++ (showType t2)
+showType (Axiom c) = [c]
+showType (Polymorphic n) = [intToDigit (n + 9)]
+showType (Parametric (c, l)) = (intToDigit $ length l) : c : (foldl1' (++) $ fmap showType l)
 
 auxParseType :: Int -> Int -> String -> (Type, Int, String)
 auxParseType _ _ "" = error "This is not a type"
@@ -42,12 +48,6 @@ parseTypes off (s:t) = ty : (parseTypes next_off t)
 readType :: String -> Type
 readType = fst . (parseType 0)
 
-showType :: Type -> String
-showType (Arrow (t1, t2)) = "A" ++ (showType t1) ++ (showType t2)
-showType (Axiom c) = [c]
-showType (Polymorphic n) = [intToDigit (n + 9)]
-showType (Parametric (c, l)) = (intToDigit $ length l) : c : (foldl1' (++) $ fmap showType l)
-
 initTypeMap :: String -> Map.Map Char Type
 initTypeMap s = Map.fromList $ zip symbols types
     where
@@ -57,9 +57,10 @@ initTypeMap s = Map.fromList $ zip symbols types
 
 -- Parenthesized expression
 -- "ab(c(def)gh)ij" is SubExpr [Leaf "ab", SubExpr [Leaf "c", SubExpr [Leaf "def"], Leaf "gh"], Leaf "ij"]
-data Expr = Leaf Char | SubExpr [Expr]
+data Expr a = Leaf a | SubExpr [Expr a]
+    deriving (Eq, Ord, Show)
 
-readExpr :: String -> Expr
+readExpr :: String -> Expr Char
 readExpr = fst . auxReadExpr (SubExpr [])
     where 
         auxReadExpr acc (')' : t) = (acc, t)
@@ -69,6 +70,13 @@ readExpr = fst . auxReadExpr (SubExpr [])
                 (afterClosing, ta)  = auxReadExpr (SubExpr $ l ++ [beforeClosing]) tb
         auxReadExpr (SubExpr l) (h : t) = auxReadExpr (SubExpr $ l ++ [Leaf h]) t
         auxReadExpr acc "" = (acc, "")
+
+exprToBinaryTree :: Expr Char -> String
+exprToBinaryTree (Leaf x) = [x]
+exprToBinaryTree (SubExpr l) = take (length l - 1) (repeat '`') ++ (foldr (++) "" $ fmap exprToBinaryTree l)
+
+eqSnd :: Eq a => Eq b => (a, b) -> (a, b) -> Bool
+eqSnd (_, x) (_, y) = x == y
 
 -- first two inputs are in the same basis, third is not
 unify :: Type -> Type -> Type -> Maybe Type
@@ -126,9 +134,9 @@ appsGraph x = (buildG b ef, Map.fromList vf, Map.fromList wf)
         e0 = zip [0,0..] $ fmap (fst . (\(h:_) -> h)) g0
         w0 = zip e0 $ fmap (fmap fst) g0
         pt0 = fmap (\(h:t) -> (fmap fst (h:t), snd h)) $ g0
-        g0 = groupBy (\(_,a) (_,b) -> a == b) $ sortOn snd $ zip [1..] x
+        g0 = groupBy eqSnd $ sortOn snd $ zip [1..] x
         ti0 = Map.fromList $ fmap (\(a, b) -> (b, a)) v0
-        ignore0 = Map.fromList $ [(idi, (1, Set.singleton idi)) | (idi, _) <- v0]
+        ignore0 = Map.fromList $ [(idi, (0, Set.singleton idi)) | (idi, _) <- v0]
         maxDepth = length x
         
         aux :: Int -> [(Int, Int)] -> [(Int, Type)] -> [((Int, Int), [Int])] -> Map.Map Type Int -> Map.Map Int (Int, Set.Set Int) -> [([Int], Type)] 
@@ -167,7 +175,8 @@ appsGraph x = (buildG b ef, Map.fromList vf, Map.fromList wf)
                                 (oldl', newl') = partition ((flip Map.member ti) . snd) l'
                                 (idss, _) = unzip l'
                                 l' = fmap (\(a, b) -> (concat a, b)) 
-                                    $ fmap (\(h:t) -> (fmap fst (h:t), snd h)) $ groupBy (\(_,a) (_,b) -> a == b) 
+                                    $ fmap (\(h:t) -> (fmap fst (h:t), snd h)) 
+                                    $ groupBy eqSnd 
                                     $ sortOn snd l
                         where
                             unifiable = filter (not . null . fst) [(filter (isLegal . repr) i, t) 
@@ -178,8 +187,8 @@ appsGraph x = (buildG b ef, Map.fromList vf, Map.fromList wf)
 
                 step off pt (_:todo) = step off pt todo
 
-stableVertexToPath :: Int -> Graph -> Map.Map Int Type -> Map.Map (Int, Int) [Int] -> Map.Map Int [[Int]]
-stableVertexToPath lx g v w = developUntilStable lx $ vertexToPath g v w 
+stableVertexToPath :: Int -> Graph -> Map.Map Int Type -> Map.Map (Int, Int) [Int] -> Map.Map Int [Expr Int]
+stableVertexToPath lx g v w = developUntilStable lx $ removeDuplicates $ vertexToPath g v w 
     where
         allPaths :: Set.Set Int -> Graph -> Map.Map (Int, Int) [Int] -> Int -> Int -> [[Int]]
         allPaths _ _ _ src tar | tar == src = [[]]
@@ -192,40 +201,127 @@ stableVertexToPath lx g v w = developUntilStable lx $ vertexToPath g v w
                 couples :: [Int] -> [[Int]] -> [[Int]]
                 couples a b = [i:j | i <- a, j <- b]
 
-        vertexToPath :: Graph -> Map.Map Int Type -> Map.Map (Int, Int) [Int] -> Map.Map Int [[Int]]
-        vertexToPath g v w = Map.fromList $ zip nodes $ fmap (allPaths (Set.singleton 0) g w 0) nodes
+        vertexToPath :: Graph -> Map.Map Int Type -> Map.Map (Int, Int) [Int] -> Map.Map Int [Expr Int]
+        vertexToPath g v w = Map.fromList 
+            $ zip nodes 
+            $ fmap (
+                (fmap $ \l -> SubExpr (fmap (Leaf) l)) 
+                . (allPaths (Set.singleton 0) g w 0)) nodes
             where nodes = fmap fst $ Map.toList v 
 
-        developVertexToPath :: Int -> Map.Map Int [[Int]] -> Map.Map Int [[Int]]
-        developVertexToPath thresh m = flip Map.map m (concat . (fmap intercalateAll))
-            where 
-                intercalateAll :: [Int] -> [[Int]]
-                intercalateAll l = fmap ((h ++) . (foldr (++) [])) 
-                    $ sequence 
-                    $ fmap (\(a, b) -> fmap (++ b) $ m Map.! a) t
-                    where 
-                        (h, t) = splitButKeep l
+        developVertexToPath :: Int -> Map.Map Int [Expr Int] -> Map.Map Int [Expr Int]
+        developVertexToPath thresh m = Map.map (concat . (fmap intercalateAll)) m
+            where
+                intercalateAll :: Expr Int -> [Expr Int]
+                intercalateAll (Leaf x) | x > thresh = m Map.! x 
+                intercalateAll (Leaf x) = [Leaf x]
+                intercalateAll (SubExpr l) = fmap (SubExpr) $ sequence $ fmap intercalateAll l
 
-                splitButKeep :: [Int] -> ([Int], [(Int, [Int])])
-                splitButKeep l = (snd h, t)
-                    where 
-                        h : t = zip (0:(filter (> thresh) l)) (splitOn (> thresh) l)
-
-                splitOn :: (a -> Bool) -> [a] -> [[a]]
-                splitOn f s = let (h, t) = break f s in 
-                    case t of 
-                        [] -> [h]
-                        who : sNext -> h : (splitOn f sNext)
-
-        developUntilStable :: Int -> Map.Map Int [[Int]] -> Map.Map Int [[Int]]
+        developUntilStable :: Int -> Map.Map Int [Expr Int] -> Map.Map Int [Expr Int]
         developUntilStable thresh m = if m == m' then m else developUntilStable thresh m'
             where
-                m' = Map.map (filter (distinct . sort)) $ developVertexToPath thresh m
-                distinct :: [Int] -> Bool
-                distinct [] = True
-                distinct ([h]) = True
-                distinct (a:b:t) = a /= b && distinct (b:t)
+                m' = removeDuplicates $ developVertexToPath thresh m
 
-main = print $ stableVertexToPath 4 g v w
+        removeDuplicates :: Map.Map Int [Expr Int] -> Map.Map Int [Expr Int]
+        removeDuplicates = Map.map (filter (fst . (distinct Set.empty)))
+            where
+                distinct :: Set.Set Int -> Expr Int -> (Bool, Set.Set Int)
+                distinct seen (Leaf x) = (not $ Set.member x seen, Set.insert x seen)
+                distinct seen (SubExpr []) = (True, seen)
+                distinct seen (SubExpr (h:t)) = (nb && nb', ns')
+                    where 
+                        (nb, ns) = distinct seen h
+                        (nb', ns') = distinct ns (SubExpr t)
+
+fullPath :: Int -> Graph -> Map.Map (Int, Int) [Int] -> Map.Map Int [Expr Int] -> [[Int]] -> ([Expr Int], Int)
+fullPath lx g w vp prio0 = (\(a, b, _) -> (reverse a, b)) $ auxPath 0 Set.empty (cycle prio0) [] 0
+    where
+        auxPath :: Int -> Set.Set Int -> [[Int]] -> [Expr Int] -> Int -> ([Expr Int], Int, Int)
+        auxPath err used prio acc src | length used == lx = (acc, src, err)
+        auxPath err used prio acc src = leftMost 
+            $ fmap (fmap (\((next, label), err') -> 
+                        auxPath (err + err') 
+                                (Set.union used $ Set.fromList $ flattenExpr label) 
+                                (dropll (lengthExpr label) prio)
+                                (label : acc)
+                                next)) 
+            $ sortPrio prio
+            $ concat 
+            $ fmap (\(i, ll) -> zip (repeat i) ll) 
+            $ zip (g ! src) 
+            $ fmap legalPaths 
+            $ g ! src
+            where
+                legalPaths :: Int -> [Expr Int]
+                legalPaths n = filter (Set.null . Set.intersection used . Set.fromList . flattenExpr) 
+                    $ concat $ fmap (vp Map.!) $ w Map.! (src, n)
+
+        dropll :: Int -> [[Int]] -> [[Int]]
+        dropll n (l:t) | n > length l = dropll (n - length l) t 
+        dropll n p = p
+
+        lengthExpr :: Expr a -> Int
+        lengthExpr (Leaf _) = 1
+        lengthExpr (SubExpr l) = sum $ fmap lengthExpr l
+
+        flattenExpr :: Expr a -> [a]
+        flattenExpr (Leaf x) = [x]
+        flattenExpr (SubExpr l) = concatMap flattenExpr l
+
+        leftMost :: [[([Expr Int], Int, Int)]] -> ([Expr Int], Int, Int)
+        leftMost [] = ([], 0, 0)
+        leftMost (l : t) = case sortOn (\(_, _, c) -> c) $ filter (not . null . (\(a, _, _) -> a)) l of 
+            [] -> leftMost t
+            [x] -> x
+            ((h1, d1, e1) : (h2, _, e2) : _) -> 
+                if e1 /= e2 then (h1, d1, e1)
+                else error $ "Ambiguity between " ++ show h1 ++ " and " ++ show h2
+
+        -- groups by error nb asc.
+        sortPrio :: [[Int]] -> [(Int, Expr Int)] -> [[((Int, Expr Int), Int)]]
+        sortPrio prio l = groupBy (\x y -> snd x == snd y) $ sortOn snd $ zip l $ fmap (fst . (nbErrs 0 prio) . snd) l
+
+        nbErrs :: Int -> [[Int]] -> Expr Int -> (Int, (Int, [[Int]]))
+        nbErrs 0 (_ : h2 : t) e = nbErrs (length h2) (h2:t) e
+        nbErrs off (lp : tp) (Leaf x) = (if x `elem` lp then 0 else 1, (off - 1, lp : tp))
+        nbErrs off prio (SubExpr []) = (0, (off, prio))
+        nbErrs off prio (SubExpr (h:t)) = (n1 + n2, (o2, p2))
+            where
+                (n1, (o1, p1)) = nbErrs off prio h
+                (n2, (o2, p2)) = nbErrs o1 p1 (SubExpr t)
+
+typeCheck :: Map.Map Char Type -> String -> (String, String)
+typeCheck typeFromChar src = case typeCheckExpr $ readExpr src of 
+    Nothing -> ("Type error :(", "")
+    Just (finalExpr, finalType) -> (exprToBinaryTree finalExpr, showType finalType)
     where 
-        (g, v, w) = appsGraph $ fmap readType ["AAabAAbcAac", "AaAba", "AAaAbcAbAac", "AAaAabAab"]
+        typeCheckExpr :: Expr Char -> Maybe (Expr Char, Type)
+        typeCheckExpr (Leaf c) = Just (Leaf c, typeFromChar Map.! c)
+        typeCheckExpr (SubExpr l) = if any isNothing next || null order then Nothing else Just (ans, v Map.! dst)
+            where
+                next = fmap typeCheckExpr l
+                (prio, l') = groupSymbols $ fmap fromJust next
+                (ec, ty) = unzip l'
+                (g, v, w) = appsGraph ty
+                n = length ec
+                vp = stableVertexToPath n g v w
+                (order, dst) = fullPath n g w vp prio
+                ans = mapExpr (\i -> ec !! (i - 1)) $ SubExpr order
+
+        groupSymbols :: [(Expr Char, Type)] -> ([[Int]], [(Expr Char, Type)])
+        groupSymbols l = (computePrio l', fmap (\(h : _) -> h) l')
+            where l' = group $ sort l
+
+        computePrio :: [[a]] -> [[Int]]
+        computePrio ll = reverse 
+            $ fmap (fmap fst) 
+            $ groupBy eqSnd 
+            $ sortOn snd 
+            $ fmap (\(i, l) -> (i, length l)) 
+            $ zip [1..] ll
+
+        mapExpr :: (a -> Expr b) -> Expr a -> Expr b
+        mapExpr f (Leaf a) = f a
+        mapExpr f (SubExpr l) = SubExpr $ fmap (mapExpr f) l
+
+main = print $ typeCheck (initTypeMap "aAXY\nbABACX\ncB\ndADC\neD") "daec"
