@@ -329,4 +329,4 @@ typeCheck typeFromChar src = case typeCheckExpr $ readExpr src of
         mapExpr f (Leaf a) = f a
         mapExpr f (SubExpr l) = SubExpr $ fmap (mapExpr f) l
 
-main = print $ typeCheck (initTypeMap "BAAabAAbcAac\nKAaAba\nCAAaAbcAbAac\nWAAaAabAab") "KKKKBBBCCW"
+main = print $ typeCheck (initTypeMap "BAAabAAbcAac\nKAaAba\nCAAaAbcAbAac\nWAAaAabAab") "BKCKKWBKBC"
