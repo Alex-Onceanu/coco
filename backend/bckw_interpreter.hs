@@ -1,5 +1,13 @@
+{-# LANGUAGE ForeignFunctionInterface #-}
+
 import Data.List.Utils
+import Data.List (find)
+import Data.Maybe (fromJust)
 import qualified Data.Map
+import TypeCheck (typeCheck)
+
+import Data.JSString (JSString, pack, unpack)
+import qualified Data.JSString as JSS
 
 -- B = \f g x -> f (g x)
 -- C = \f x y -> f y x
@@ -7,109 +15,99 @@ import qualified Data.Map
 -- W = \f x -> f x x
 data AST = B | C | K | W | Symbol Char | Node (AST, AST)
 
--------------------------------------------- data ----------------------------------
+hsInterpret :: JSString -> JSString -> JSString -> JSString -> JSString -> JSString -> JSString
+hsInterpret symbols develops factors steps types expr =
+  pack $ interpret (unpack symbols) (unpack develops) (unpack factors) (unpack whenFires) (unpack types) (unpack expr)
 
--- to generate inputMap (cf io_map.hs) : 
--- main = do
---  str <- readFile "input_map.txt"
---  print $ fmap (\(h:t) -> (h, t)) $ lines str
-
-inputMap :: [(Char, String)]
-inputMap = [('I',"`WK"),('S',"``B`BW``BBC"),('U',"`WI"),('Y',"``BU``CBU"),(';',"`CK"),('&',"``CC;"),('|',"``CIK"),('^',"`SB"),('+',"``C`BI^"),('V',"``C``BC``B`BC``C``BC``B`BB``CB``B`B`CI`CIKI"),('%',"``C``CI`K;K"),('-',"`C``C`BIV"),('=',"``B`B%-"),(':',"``BS``B`BB`CI"),('L',"``BC``C``BC``B`CI``B`B`CBCI"),('?',"``C``CI`K`K`CKK"),('@',"``B`C`B``CI;`B:"),('#',"``C``BC``B`CI``C``BC``B`BS``C``BS`BB:I;"),(',',"``BC`CI"),('<',"``CIK"),('>',"``CI;")]
-
-developments :: [(String, String)]
-developments = fmap (\(a, b) -> ([a], b)) inputMap
-
-factorizations :: [(String, String)]
-factorizations = [("`C``CI","`,"),("``BS``B`BB`CI",":"),("`W``B`C``BB``CI","``:"),("`W``B`CB","`^"),("`CK",";"),("`U```CBU","`Y"),("`WI","U"),("``B`BW``BBC","S"),("`WK","I")]
-
--- hardcode the number of steps for a symbol to become "readable" / re-factorizable
--- should find a better way of doing this... also it's certainly wrong for some of the complex symbols.
--- found these numbers using
--- debugn :: Int -> String -> String 
--- debugn n s = factorize $ showBCKW $ ntimes n interpretBCKWOnce $ readBCKW (cocoToBCKW s)
-
-whenFires :: Char -> Int
-whenFires c = case c of
-  'B' -> 1 ; 'C' -> 1 ; 'K' -> 1 ; 'W' -> 1 ; 'I' -> 2 ; 'S' -> 6 ; 'U' -> 3 ; 'Y' -> 6 ; ';' -> 2 ; '&' -> 2 ; '|' -> 3 ; '^' -> 3 ; '+' -> 6 ; 'V' -> 7 ; '%' -> 4 ; '-' -> 5 ; '=' -> 11 ; ':' -> 13 ; 'L' -> 19 ; '?' -> 19 ; ',' -> 1 ; '<' -> 9 ; '>' -> 11 ; '@' -> 25 ; '#' -> 43 ; _ -> 0
-
------------------------------------ aux functions ----------------------------------
-
-ntimes :: Int -> (a -> a) -> a -> a
-ntimes n f x = if n <= 0 then x else f (ntimes (n - 1) f x)
-
-reduceStep :: AST -> (AST, Bool)
-reduceStep (Node (Node (Node (B, f), g), x)) = (Node (f, Node (g, x)), False)
-reduceStep (Node (Node (Node (C, f), x), y)) = (Node (Node (f, y), x), False)
-reduceStep (Node (Node (K, x), y)) = (x, False)
-reduceStep (Node (Node (W, f), x)) = (Node (Node (f, x), x), False)
-
-reduceStep (Node (l, r))
-  | not stable_left = (Node (left, r), False)
-  | not stable_right = (Node (l, right), False)
-  | otherwise = (Node (l, r), True)
+interpret :: String -> String -> String -> String -> String -> String -> String
+interpret symbols develops factors steps types expr = case typeCheck (symbolsList, lines types) expr of
+  Nothing -> "Type error :("
+  Just x -> interpretCocoOnce (fromJust $ find (/= '`') $ fst x) (fst x) ++ "," ++ (snd x)
   where
-    (left, stable_left) = reduceStep l
-    (right, stable_right) = reduceStep r
+    symbolsList :: [Char]
+    symbolsList = fmap (\(h:_) -> h) $ lines symbols
 
-reduceStep h = (h, True)
+    whenFires :: Data.Map.Map Char Int
+    whenFires = Data.Map.fromList $ zip symbolsList $ fmap read $ lines steps 
 
-parse :: String -> (AST, String)
-parse ('\n' : t) = parse t
-parse ('\\':h:t) = (Symbol h, t)
-parse ('B' : t) = (B, t)
-parse ('C' : t) = (C, t)
-parse ('K' : t) = (K, t)
-parse ('W' : t) = (W, t)
-parse ('`' : t) = (Node(l, r), txtr)
-  where 
-    (r, txtr) = parse txtl
-    (l, txtl) = parse t
-parse (h : t) = (Symbol h, t)
-parse [] = error "Too many backquotes !"
+    inputMap :: [(Char, String)]
+    inputMap = zip symbolsList $ lines develops
 
+    developments :: [(String, String)]
+    developments = fmap (\(a, b) -> ([a], b)) inputMap
 
+    factorizations :: [(String, String)]
+    factorizations = zip (fmap (:[]) symbolsList) $ lines factors
 
-------------------------------------- private --------------------------------------
+    ntimes :: Int -> (a -> a) -> a -> a
+    ntimes n f x = if n <= 0 then x else f (ntimes (n - 1) f x)
 
-cocoToBCKW :: String -> String
-cocoToBCKW = (flip $ foldr (uncurry Data.List.Utils.replace)) developments
+    reduceStep :: AST -> (AST, Bool)
+    reduceStep (Node (Node (Node (B, f), g), x)) = (Node (f, Node (g, x)), False)
+    reduceStep (Node (Node (Node (C, f), x), y)) = (Node (Node (f, y), x), False)
+    reduceStep (Node (Node (K, x), y)) = (x, False)
+    reduceStep (Node (Node (W, f), x)) = (Node (Node (f, x), x), False)
 
-readBCKW :: String -> AST
-readBCKW [] = error "readBCKW error : empty input"
-readBCKW input = fst $ parse input
+    reduceStep (Node (l, r))
+      | not stable_left = (Node (left, r), False)
+      | not stable_right = (Node (l, right), False)
+      | otherwise = (Node (l, r), True)
+      where
+        (left, stable_left) = reduceStep l
+        (right, stable_right) = reduceStep r
 
-interpretBCKWOnce :: AST -> AST
-interpretBCKWOnce = fst . reduceStep
+    reduceStep h = (h, True)
 
-interpretBCKWNTimes :: Char -> AST -> AST
-interpretBCKWNTimes leftmost = ntimes (whenFires leftmost) interpretBCKWOnce
+    parse :: String -> (AST, String)
+    parse ('\n' : t) = parse t
+    parse ('\\':h:t) = (Symbol h, t)
+    parse ('B' : t) = (B, t)
+    parse ('C' : t) = (C, t)
+    parse ('K' : t) = (K, t)
+    parse ('W' : t) = (W, t)
+    parse ('`' : t) = (Node(l, r), txtr)
+      where 
+        (r, txtr) = parse txtl
+        (l, txtl) = parse t
+    parse (h : t) = (Symbol h, t)
+    parse [] = error "Too many backquotes !"
 
-interpretBCKW :: AST -> AST
-interpretBCKW t = if stable then reduced else interpretBCKW reduced
-  where (reduced, stable) = reduceStep t
+    readBCKW :: String -> AST
+    readBCKW [] = error "readBCKW error : empty input"
+    readBCKW input = fst $ parse input
 
-showBCKW :: AST -> String
-showBCKW B = "B"
-showBCKW C = "C"
-showBCKW K = "K"
-showBCKW W = "W"
-showBCKW (Symbol c) = [c]
-showBCKW (Node (l, r)) = "`" ++ showBCKW l ++ showBCKW r
+    interpretBCKWOnce :: AST -> AST
+    interpretBCKWOnce = fst . reduceStep
 
-------------------------------------- public -----------------------------------------
+    interpretBCKW :: AST -> AST
+    interpretBCKW t = if stable then reduced else interpretBCKW reduced
+      where (reduced, stable) = reduceStep t
 
-factorize :: String -> String
-factorize = (flip $ foldr (uncurry Data.List.Utils.replace)) factorizations
+    showBCKW :: AST -> String
+    showBCKW B = "B"
+    showBCKW C = "C"
+    showBCKW K = "K"
+    showBCKW W = "W"
+    showBCKW (Symbol c) = [c]
+    showBCKW (Node (l, r)) = "`" ++ showBCKW l ++ showBCKW r
 
-developOnce :: Char -> String
-developOnce c = foldr (\(i, o) (h:t) -> if i == h then o else t) [c] inputMap
+    interpretCocoOnce :: Char -> String -> String
+    interpretCocoOnce leftmost = factorize . showBCKW . (interpretBCKWNTimes leftmost) . readBCKW . cocoToBCKW
 
-interpretCocoOnce :: Char -> String -> String
-interpretCocoOnce leftmost = factorize . showBCKW . (interpretBCKWNTimes leftmost) . readBCKW . cocoToBCKW
+    interpretBCKWNTimes :: Char -> AST -> AST
+    interpretBCKWNTimes leftmost = ntimes (whenFires Data.Map.! leftmost) interpretBCKWOnce
 
-interpretCoco :: String -> String
-interpretCoco = factorize . showBCKW . interpretBCKW . readBCKW . cocoToBCKW
+    factorize :: String -> String
+    factorize = (flip $ foldr (uncurry Data.List.Utils.replace)) factorizations
 
+    developOnce :: Char -> String
+    developOnce c = foldr (\(i, o) (h:t) -> if i == h then o else t) [c] inputMap
 
-main = print $ interpretCoco "```Y`:2K_"
+    cocoToBCKW :: String -> String
+    cocoToBCKW = (flip $ foldr (uncurry Data.List.Utils.replace)) developments
+
+    interpretCoco :: String -> String
+    interpretCoco = factorize . showBCKW . interpretBCKW . readBCKW . cocoToBCKW
+
+foreign export javascript "hsInterpret"
+  hsInterpret :: JSString -> JSString -> JSString -> JSString -> JSString -> JSString -> JSString 

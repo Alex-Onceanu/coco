@@ -1,4 +1,4 @@
--- module TypeCheck (Type(..), initTypeMap, readType, showType) where
+module TypeCheck (typeCheck) where
 
 import Data.Char (digitToInt, intToDigit, ord, isDigit, isLower)
 import Data.List (foldl1', groupBy, group, sort, sortOn, partition)
@@ -48,12 +48,8 @@ parseTypes off (s:t) = ty : (parseTypes next_off t)
 readType :: String -> Type
 readType = fst . (parseType 0)
 
-initTypeMap :: String -> Map.Map Char Type
-initTypeMap s = Map.fromList $ zip symbols types
-    where
-        l = lines s
-        types = parseTypes 0 $ [t | (_:t) <- l]
-        symbols = [h | (h:_) <- l]
+initTypeMap :: ([Char], [String]) -> Map.Map Char Type
+initTypeMap (symbols, types) = Map.fromList $ zip symbols $ parseTypes 0 types
 
 -- Parenthesized expression
 -- "ab(c(def)gh)ij" is SubExpr [Leaf "ab", SubExpr [Leaf "c", SubExpr [Leaf "def"], Leaf "gh"], Leaf "ij"]
@@ -295,11 +291,11 @@ fullPath lx g w vp prio0 = (\(a, b, _) -> (reverse a, b)) $ auxPath 0 Set.empty 
                 (n1, (o1, p1)) = nbErrs off prio h
                 (n2, (o2, p2)) = nbErrs o1 p1 (SubExpr t)
 
-typeCheck :: Map.Map Char Type -> String -> (String, String)
-typeCheck typeFromChar src = case typeCheckExpr $ readExpr src of 
-    Nothing -> ("Type error :(", "")
-    Just (finalExpr, finalType) -> (exprToBinaryTree finalExpr, showType finalType)
+typeCheck :: ([Char], [String]) -> String -> Maybe (String, String)
+typeCheck typeFromCharSrc src = (typeCheckExpr $ readExpr src) >>= (\(finalExpr, finalType) -> Just (exprToBinaryTree finalExpr, showType finalType))
     where 
+        typeFromChar = initTypeMap typeFromCharSrc
+
         typeCheckExpr :: Expr Char -> Maybe (Expr Char, Type)
         typeCheckExpr (Leaf c) = Just (Leaf c, typeFromChar Map.! c)
         typeCheckExpr (SubExpr l) = if any isNothing next || null order then Nothing else Just (ans, v Map.! dst)
@@ -329,4 +325,3 @@ typeCheck typeFromChar src = case typeCheckExpr $ readExpr src of
         mapExpr f (Leaf a) = f a
         mapExpr f (SubExpr l) = SubExpr $ fmap (mapExpr f) l
 
-main = print $ typeCheck (initTypeMap "BAAabAAbcAac\nKAaAba\nCAAaAbcAbAac\nWAAaAabAab") "BKCKKWBKBC"

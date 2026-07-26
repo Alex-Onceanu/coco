@@ -1,6 +1,6 @@
 all:
-	ghc -package MissingH -package containers -package array TypeCheck.hs -O3 -o TypeCheck.exe
-	time ./TypeCheck.exe
+	ghc -package MissingH -package containers -package array bckw_interpreter.hs -O3 -o interpreter.exe
+	time ./interpreter.exe
 
 clean:
 	rm *.hi *.o *.exe *.bckwgpe *.bckw *.out

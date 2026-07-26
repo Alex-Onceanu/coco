@@ -1,0 +1,79 @@
+{
+    "what" : "circle",
+    "x" : 0,
+    "y" : 0,
+    "scale" : 1.0,
+    "content" : [
+        {
+            "what" : "column",
+            "x" : -0.75,
+            "y" : 0,
+            "scale" : 1.0,
+            "angle" : -90
+        },
+        {
+            "what" : "convergence",
+            "x" : 0.75,
+            "y" : 0,
+            "scale" : 1.0,
+            "angle" : 90
+        },
+        {
+            "what" : "column",
+            "x" : 0,
+            "y" : 0.75,
+            "scale" : 1.0,
+            "angle" : 0
+        },
+        {
+            "what" : "circle",
+            "x" : 0,
+            "y" : 0,
+            "scale" : 0.5,
+            "content" : [
+                {
+                    "what" : "earth",
+                    "x" : 0,
+                    "y" : 0,
+                    "scale" : 1.0,
+                    "angle" : 0        
+                },
+                {
+                    "what" : "dispersion",
+                    "x" : 0,
+                    "y" : -0.75,
+                    "scale" : 1.0,
+                    "angle" : 180
+                },
+                {
+                    "what" : "column",
+                    "x" : -0.75,
+                    "y" : 0,
+                    "scale" : 1.0,
+                    "angle" : -90
+                },
+                {
+                    "what" : "column",
+                    "x" : 0.75,
+                    "y" : 0,
+                    "scale" : 1.0,
+                    "angle" : 90
+                },
+                {
+                    "what" : "dispersion",
+                    "x" : 0,
+                    "y" : 0.75,
+                    "scale" : 1.0,
+                    "angle" : 0
+                }
+            ]
+        },
+        {
+            "what" : "column",
+            "x" : 0,
+            "y" : -0.75,
+            "scale" : 1.0,
+            "angle" : 180
+        }
+    ]
+}

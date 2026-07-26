@@ -5,38 +5,81 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>The witch hat IDE</title>
 </head>
-<body style="background-color: black;">
+<body style="background-color: #101010;">
 
-   
+    <label for="jsonInput" style="color: white;">JSON ---></label>
+    <input type="file" id="jsonInput" accept=".json">
+    <label for="csvInput" style="color: white;">CSV ---></label>
+    <input type="file" id="csvInput" accept=".csv">
+    
     <svg id="spellSVG" version="1.0" xmlns="http://www.w3.org/2000/svg"
     width="400.000000pt" height="400.000000pt" viewBox="0 0 100.0 100.0"
     preserveAspectRatio="xMidYMid meet">
     </svg> 
 
    <script>
-    const sigils = {
-        "fire" : "M1972 3153 c-11 -10 -120 -191 -242 -403 -122 -212 -225 -388 -229 -392 -3 -4 -100 47 -214 113 -217 126 -237 133 -259 84 -7 -15 -7 -28 0 -42 6 -10 101 -70 211 -133 110 -63 201 -119 201 -124 0 -5 -104 -188 -231 -408 -148 -257 -229 -407 -227 -421 6 -45 25 -47 511 -47 l457 0 0 -234 c0 -200 2 -237 16 -250 20 -20 48 -20 68 0 14 13 16 50 16 250 l0 234 458 0 c485 0 504 2 510 47 2 14 -79 165 -227 421 -127 219 -231 403 -231 408 0 6 92 63 205 128 187 108 205 120 205 145 0 32 -16 51 -45 51 -12 0 -110 -52 -220 -115 -109 -64 -202 -112 -206 -108 -4 4 -107 181 -229 393 -201 350 -246 420 -270 420 -4 0 -17 -8 -28 -17z m470 -901 l437 -757 -440 -3 c-241 -1 -637 -1 -879 0 l-439 3 437 757 c240 417 439 758 442 758 3 0 202 -341 442 -758z",
-
-        "column" : "M613 1430 c-42 -17 -40 -74 4 -91 13 -5 94 -9 179 -9 l154 0 0 -368 c0 -273 3 -371 12 -380 15 -15 61 -15 76 0 9 9 12 107 12 380 l0 368 158 0 c179 0 207 8 207 55 0 53 -13 55 -415 54 -201 0 -375 -4 -387 -9z"
-
-
-    }
+    var sigils = {};
 
     const svgLink = 'http://www.w3.org/2000/svg'
     const svgId = document.getElementById("spellSVG");
+    const jsonInput = document.getElementById("jsonInput");
+    const csvInput = document.getElementById("csvInput");
+    const radiusRef = 45;
 
-    function newCircle(x, y, r)
+    jsonInput.addEventListener("change", async (event) => {
+        const file = event.target.files[0];
+        if (!file) return;
+
+        try {
+            const text = await file.text();
+            const data = JSON.parse(text);
+
+            renderSpell(data, 1);
+
+        } catch (err) {
+            alert("Invalid JSON file.");
+            console.error(err);
+        }
+
+        jsonInput.value = "";
+    })
+
+    csvInput.addEventListener("change", async (event) => {
+        const file = event.target.files[0];
+        if (!file) return;
+
+        try {
+            const text = await file.text();
+            const rows = text.trim().split('\n').map(row => row.split(','));
+
+            rows.forEach(i => {
+                sigils[i[0]] = i[5];
+            });
+
+            console.log(sigils);
+
+        } catch (err) {
+            alert("Invalid CSV file.");
+            console.error(err);
+        }
+
+        csvInput.value = "";
+    })
+
+    function newCircle(x, y, s)
     {
         const circle = document.createElementNS(svgLink, 'circle');
         circle.setAttribute('cx', x);
         circle.setAttribute('cy', y);
-        circle.setAttribute('r', r);
+        circle.setAttribute('r', radiusRef);
         circle.setAttribute('stroke', 'white');
+        circle.setAttribute('fill', 'none');
         circle.setAttribute('stroke-width', '1');
+        circle.setAttribute('transform', `scale(${s}, ${s})`);
         svgId.appendChild(circle);
     }
 
-    function newSigil(which, x, y, sx, sy, angle)
+    function newSigil(which, x, y, s, angle)
     {
         const path = document.createElementNS(svgLink, 'path');
         path.setAttribute('d', sigils[which]);
@@ -54,18 +97,36 @@
         g.setAttribute('transform', `
             translate(${x}, ${y}) 
             rotate(${angle}) 
-            scale(${sx / 100}, ${-sy / 100})
+            scale(${s / 100}, ${-s / 100})
             translate(${-centerX}, ${-centerY})
         `);
     }
 
-    newCircle(40, 40, 35);
-    newSigil("fire", 40, 40, 1, 1, 0);
-    newSigil("column", 40 + 27, 40, 1, 1,90);
-    newSigil("column", 40 - 27, 40, 1, 1, -90);
-    newSigil("column", 40, 40 + 27, 1, 1, 180);
-    newSigil("column", 40, 40 - 27, 1, 1, 0);
+    function renderSpell(data, scale)
+    {
+        const off = 50;
+        var radius = scale * radiusRef;
+        var x = data["x"];
+        var y = data["y"];
+        var s = data["scale"];
 
+        if(data["what"] == "circle")
+        {
+            newCircle(off / s + radius * x, off / s + radius * y, scale * s);
+            for(var sigil in data["content"])
+            {
+                renderSpell(data["content"][sigil], scale * s);
+            }
+        }
+        else
+        {
+            newSigil(data["what"],
+                off + radius * x, 
+                off - radius * y, 
+                scale * s, 
+                data["angle"]);
+        }
+    }
 
    </script> 
 
