@@ -1,18 +1,20 @@
-{-# LANGUAGE ForeignFunctionInterface #-}
+{-# LANGUAGE JavaScriptFFI #-}
 
-import Data.List.Extra
-import Data.List (find)
+module Main where
+
+import GHC.JS.Foreign.Callback (syncCallback1', Callback)
+import GHC.JS.Prim (JSVal, fromJSString, toJSString)
+
+import Data.List (find, stripPrefix)
 import Data.Maybe (fromJust)
 import qualified Data.Map
 import TypeCheck (typeCheck)
 
+foreign import javascript "((cb) => { window.processWithHaskell = cb; })"
+  registerFunction :: Callback (JSVal -> IO JSVal) -> IO ()
 
-import GHC.JS.Prim (JSVal, fromJSString, toJSString)
-import GHC.JS.Foreign.Callback
-  ( Callback, syncCallback1', releaseCallback )
-
-foreign import javascript "((f) => { globalThis.interpret = f; })"
-  install :: Callback (JSVal -> IO JSVal) -> IO ()
+foreign import javascript "(() => { window.dispatchEvent(new CustomEvent('HaskellReady')); })"
+  notifyReady :: IO ()
 
 -- B = \f g x -> f (g x)
 -- C = \f x y -> f y x
@@ -20,12 +22,27 @@ foreign import javascript "((f) => { globalThis.interpret = f; })"
 -- W = \f x -> f x x
 data AST = B | C | K | W | Symbol Char | Node (AST, AST)
 
+splitOnChar :: Char -> String -> [String]
+splitOnChar sep s = let (h, t) = break (== sep) s in 
+    case t of 
+        "" -> [h]
+        _ : sNext -> h : (splitOnChar sep sNext)
+
+replace :: String -> String -> String -> String
+replace [] to xs = go xs
+    where go [] = to
+          go (x:xs) = to ++ x : go xs
+replace from to xs | Just xs <- stripPrefix from xs = to ++ replace from to xs
+replace from to [] = []
+replace from to (x:xs) = x : (replace from to xs)
+
 interpret :: String -> String
-interpret inpp = case typeCheck (symbolsList, lines types) expr of
+interpret inpp =
+  case typeCheck (symbolsList, lines types) expr of
   Nothing -> "Type error :("
   Just x -> interpretCocoOnce (fromJust $ find (/= '`') $ fst x) (fst x) ++ "," ++ (snd x)
   where
-    symbols:develops:factors:steps:types:expr:_ = lines inpp
+    symbols:develops:factors:steps:types:expr:_ = splitOnChar '|' inpp
 
     symbolsList :: [Char]
     symbolsList = fmap (\(h:_) -> h) $ lines symbols
@@ -34,13 +51,13 @@ interpret inpp = case typeCheck (symbolsList, lines types) expr of
     whenFires = Data.Map.fromList $ zip symbolsList $ fmap read $ lines steps 
 
     inputMap :: [(Char, String)]
-    inputMap = zip symbolsList $ lines develops
+    inputMap = zip symbolsList $ filter (not . null) $ lines develops
 
     developments :: [(String, String)]
     developments = fmap (\(a, b) -> ([a], b)) inputMap
 
     factorizations :: [(String, String)]
-    factorizations = zip (fmap (:[]) symbolsList) $ lines factors
+    factorizations = zip (fmap (:[]) symbolsList) $ filter (not . null) $ lines factors
 
     ntimes :: Int -> (a -> a) -> a -> a
     ntimes n f x = if n <= 0 then x else f (ntimes (n - 1) f x)
@@ -101,18 +118,29 @@ interpret inpp = case typeCheck (symbolsList, lines types) expr of
     interpretBCKWNTimes leftmost = ntimes (whenFires Data.Map.! leftmost) interpretBCKWOnce
 
     factorize :: String -> String
-    factorize = (flip $ foldr (uncurry Data.List.Extra.replace)) factorizations
+    factorize = (flip $ foldr (uncurry replace)) factorizations
 
     developOnce :: Char -> String
     developOnce c = foldr (\(i, o) (h:t) -> if i == h then o else t) [c] inputMap
 
     cocoToBCKW :: String -> String
-    cocoToBCKW = (flip $ foldr (uncurry Data.List.Extra.replace)) developments
+    cocoToBCKW = (flip $ foldr (uncurry replace)) developments
 
     interpretCoco :: String -> String
     interpretCoco = factorize . showBCKW . interpretBCKW . readBCKW . cocoToBCKW
 
+haskellProcessor :: JSVal -> IO JSVal
+haskellProcessor inputVal = do
+  let inputStr = fromJSString inputVal
+  let transformed = interpret inputStr
+  return (toJSString transformed)
+
+main :: IO ()
 main = do
-  cb <- syncCallback1' $ \arg ->
-    pure (toJSString (interpret (fromJSString arg)))
-  install cb
+  cb <- syncCallback1' haskellProcessor
+  registerFunction cb
+
+  notifyReady
+  putStrLn "Coco backend initialized."
+
+-- main = print $ interpret "H\nT\nD|H\nT\nD|H\nT\nD|1\n1\n1|E\nAEE\nAEE|(TDTHH)"

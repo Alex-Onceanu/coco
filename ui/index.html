@@ -4,6 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>The witch hat IDE</title>
+    <script defer src="../backend/bckw_interpreter.jsexe/all.js"></script>
 </head>
 <body style="background-color: #101010;">
 
@@ -11,13 +12,22 @@
     <input type="file" id="jsonInput" accept=".json">
     <label for="csvInput" style="color: white;">CSV ---></label>
     <input type="file" id="csvInput" accept=".csv">
-    
+
+    <button id="submitBtn" onclick="sendToHaskell()" disabled>Loading Coco backend...</button>
+    <p><strong>Output from backend:</strong> <span id="output">Waiting...</span></p>
+
     <svg id="spellSVG" version="1.0" xmlns="http://www.w3.org/2000/svg"
     width="400.000000pt" height="400.000000pt" viewBox="0 0 100.0 100.0"
     preserveAspectRatio="xMidYMid meet">
     </svg> 
 
    <script>
+    var backendReady = false;
+    var csvReady = false;
+    var jsonReady = false;
+    var db = "";
+    var currentSpell = null;
+    var nameToSymbol = {};
     var sigils = {};
 
     const svgLink = 'http://www.w3.org/2000/svg'
@@ -26,15 +36,64 @@
     const csvInput = document.getElementById("csvInput");
     const radiusRef = 45;
 
+    function jsonToCoco(curr)
+    {
+
+        if(curr["what"] == "circle")
+        {
+            var ans = "(";
+            curr["content"].forEach(i => { ans += jsonToCoco(i); });
+            return ans + ')';
+        }
+        else
+        {
+            return nameToSymbol[curr["what"]];
+        }
+    }
+
+    function cocoToJSON(src)
+    {
+
+    }
+
+    window.addEventListener('HaskellReady', () => {
+        backendReady = true;
+        if(csvReady && jsonReady) 
+        {
+            const btn = document.getElementById('submitBtn');
+            btn.disabled = false;
+            btn.innerText = 'run';
+        }
+    });
+
+    function sendToHaskell() {
+      if (window.processWithHaskell) {
+        var s = jsonToCoco(currentSpell);
+        const response = window.processWithHaskell(db + "|" + s);
+        console.log(response);
+        renderSpell(cocoToJSON(response), 1.0);
+      } else {
+        console.error("Coco backend failed to load.");
+      }
+    }
+
     jsonInput.addEventListener("change", async (event) => {
         const file = event.target.files[0];
         if (!file) return;
 
         try {
             const text = await file.text();
-            const data = JSON.parse(text);
+            currentSpell = JSON.parse(text);
 
-            renderSpell(data, 1);
+            renderSpell(currentSpell, 1);
+
+            jsonReady = true;
+            if(csvReady && backendReady) 
+            {
+                const btn = document.getElementById('submitBtn');
+                btn.disabled = false;
+                btn.innerText = 'run';
+            }
 
         } catch (err) {
             alert("Invalid JSON file.");
@@ -52,11 +111,26 @@
             const text = await file.text();
             const rows = text.trim().split('\n').map(row => row.split(','));
 
-            rows.forEach(i => {
-                sigils[i[0]] = i[5];
-            });
+            rows.forEach(i => { sigils[i[0]] = i[6]; });
+            rows.forEach(i => { nameToSymbol[i[0]] = i[1]; });
+            rows.forEach(i => { db += i[1] + '\n'; });
+            db = db.substring(0, db.length - 1) + '|';
+            rows.forEach(i => { db += i[3] + '\n'; });
+            db = db.substring(0, db.length - 1) + '|';
+            rows.forEach(i => { db += i[4] + '\n'; });
+            db = db.substring(0, db.length - 1) + '|';
+            rows.forEach(i => { db += i[5] + '\n'; });
+            db = db.substring(0, db.length - 1) + '|';
+            rows.forEach(i => { db += i[2] + '\n'; });
+            db = db.substring(0, db.length - 1);
 
-            console.log(sigils);
+            csvReady = true;
+            if(backendReady && jsonReady) 
+            {
+                const btn = document.getElementById('submitBtn');
+                btn.disabled = false;
+                btn.innerText = 'run';
+            }
 
         } catch (err) {
             alert("Invalid CSV file.");
@@ -129,6 +203,7 @@
     }
 
    </script> 
+
 
 
 

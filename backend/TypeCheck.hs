@@ -120,10 +120,10 @@ unify tar au bu = unifMap (Map.fromList []) a' b' >>= (\t -> Just $ polyToLocal 
         unifMap r b (Polymorphic a) = Just r
         unifMap _ _ _ = Nothing
 
-appsGraph :: [Type] -> (Graph, Map.Map Int Type, Map.Map (Int, Int) [Int])
-appsGraph x = (buildG b ef, Map.fromList vf, Map.fromList wf)
+appsGraph :: [Type] -> (Graph, Map.Map Int Type, Map.Map (Int, Int) [Int], Map.Map Type Int)
+appsGraph x = (buildG b ef, Map.fromList vf, Map.fromList wf, tif)
     where
-        (ef, vf, wf) = aux off0 e0 v0 w0 ti0 ignore0 pt0
+        (ef, vf, wf, tif) = aux off0 e0 v0 w0 ti0 ignore0 pt0
         b = (0, maximum $ fmap fst vf)
         off0 = maxDepth + 1
         v0 = fmap (\(h:_) -> h) g0
@@ -133,13 +133,13 @@ appsGraph x = (buildG b ef, Map.fromList vf, Map.fromList wf)
         g0 = groupBy eqSnd $ sortOn snd $ zip [1..] x
         ti0 = Map.fromList $ fmap (\(a, b) -> (b, a)) v0
         ignore0 = Map.fromList $ [(idi, (1, Set.singleton idi)) | (idi, _) <- v0]
-        maxDepth = length x - 1
+        maxDepth = length x
         
         aux :: Int -> [(Int, Int)] -> [(Int, Type)] -> [((Int, Int), [Int])] -> Map.Map Type Int -> Map.Map Int (Int, Set.Set Int) -> [([Int], Type)] 
-            -> ([(Int, Int)], [(Int, Type)], [((Int, Int), [Int])])
+            -> ([(Int, Int)], [(Int, Type)], [((Int, Int), [Int])], Map.Map Type Int)
         aux off1 e v w ti ignore pt1 = 
             case step off1 pt1 v of
-                (_, [], [], [], _) -> (e, v, w)
+                (_, [], [], [], _) -> (e, v, w, ti)
                 (off', e', v', w', ignore') -> aux off' (e ++ e') (v ++ v') (w ++ w') ti' ignore' (pt' ++ pt1) 
                     where
                         ti' = Map.union ti $ Map.fromList $ fmap (\(a, b) -> (b, a)) v'
@@ -182,6 +182,8 @@ appsGraph x = (buildG b ef, Map.fromList vf, Map.fromList wf)
                             repr j = if Map.member j ignore then j else ti Map.! (x !! (j - 1))
 
                 step off pt (_:todo) = step off pt todo
+
+
 
 stableVertexToPath :: Int -> Graph -> Map.Map Int Type -> Map.Map (Int, Int) [Int] -> Map.Map Int [Expr Int]
 stableVertexToPath lx g v w = developUntilStable lx $ removeDuplicates $ vertexToPath g v w 
@@ -230,7 +232,8 @@ stableVertexToPath lx g v w = developUntilStable lx $ removeDuplicates $ vertexT
                         (nb', ns') = distinct ns (SubExpr t)
 
 fullPath :: Int -> Graph -> Map.Map (Int, Int) [Int] -> Map.Map Int [Expr Int] -> [[Int]] -> ([Expr Int], Int)
-fullPath lx g w vp prio0 = (\(a, b, _) -> (reverse a, b)) $ auxPath 0 Set.empty (cycle prio0) [] 0
+fullPath lx g w vp prio0 =
+    (\(a, b, _) -> (reverse a, b)) $ auxPath 0 Set.empty (cycle prio0) [] 0
     where
         auxPath :: Int -> Set.Set Int -> [[Int]] -> [Expr Int] -> Int -> ([Expr Int], Int, Int)
         auxPath err used prio acc src | length used == lx = (acc, src, err)
@@ -275,7 +278,7 @@ fullPath lx g w vp prio0 = (\(a, b, _) -> (reverse a, b)) $ auxPath 0 Set.empty 
         disambiguate [x] = x
         disambiguate ((h1, d1, e1) : (h2, d2, e2) : t) =
             if e1 /= e2 then (h1, d1, e1)
-            else if h1 == h2 then disambiguate $ (h2,d2,e2) : t
+            else if h1 == h2 || concatMap flattenExpr h1 == (reverse $ concatMap flattenExpr h2) then disambiguate $ (h2,d2,e2) : t
             else error $ "Ambiguity between " ++ show h1 ++ " and " ++ show h2
 
         -- groups by error nb asc.
@@ -292,22 +295,30 @@ fullPath lx g w vp prio0 = (\(a, b, _) -> (reverse a, b)) $ auxPath 0 Set.empty 
                 (n2, (o2, p2)) = nbErrs o1 p1 (SubExpr t)
 
 typeCheck :: ([Char], [String]) -> String -> Maybe (String, String)
-typeCheck typeFromCharSrc src = (typeCheckExpr $ readExpr src) >>= (\(finalExpr, finalType) -> Just (exprToBinaryTree finalExpr, showType finalType))
+typeCheck typeFromCharSrc src = 
+    (typeCheckExpr $ readExpr src) >>= (\(finalExpr, finalType) -> Just (exprToBinaryTree finalExpr, showType finalType))
     where 
         typeFromChar = initTypeMap typeFromCharSrc
 
         typeCheckExpr :: Expr Char -> Maybe (Expr Char, Type)
+        typeCheckExpr (Leaf c) | not $ Map.member c typeFromChar = error ("didnt find c = " ++ show c ++ " in typeFromChar = " ++ show typeFromChar)
         typeCheckExpr (Leaf c) = Just (Leaf c, typeFromChar Map.! c)
-        typeCheckExpr (SubExpr l) = if any isNothing next || null order then Nothing else Just (ans, v Map.! dst)
+        typeCheckExpr (SubExpr l) =
+            if any isNothing next || null order then Nothing
+            else if not $ Map.member dst v then error ("Didnt find dst = " ++ show dst ++ " in v = " ++ show v)
+            else Just (ans, v Map.! dst)
             where
                 next = fmap typeCheckExpr l
                 (prio, l') = groupSymbols $ fmap fromJust next
                 (ec, ty) = unzip l'
-                (g, v, w) = appsGraph ty
+                (g, v, w, ti) = appsGraph ty
                 n = length ec
-                vp = stableVertexToPath n g v w
+                vp = withRepr n ty ti $ stableVertexToPath n g v w
                 (order, dst) = fullPath n g w vp prio
                 ans = mapExpr (\i -> ec !! (i - 1)) $ SubExpr order
+
+        withRepr :: Int -> [Type] -> Map.Map Type Int -> Map.Map Int [Expr Int] -> Map.Map Int [Expr Int]
+        withRepr lx ty ti vp = Map.union vp $ Map.fromList [(x, vp Map.! (ti Map.! (ty !! (x - 1)))) | x <- take lx [1..], not $ Map.member x vp]
 
         groupSymbols :: [(Expr Char, Type)] -> ([[Int]], [(Expr Char, Type)])
         groupSymbols l = (computePrio l', fmap (\(h : _) -> h) l')
