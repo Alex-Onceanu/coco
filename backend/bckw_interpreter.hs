@@ -1,6 +1,6 @@
 {-# LANGUAGE ForeignFunctionInterface #-}
 
-import Data.List.Utils
+import Data.List.Extra
 import Data.List (find)
 import Data.Maybe (fromJust)
 import qualified Data.Map
@@ -98,13 +98,13 @@ interpret symbols develops factors steps types expr = case typeCheck (symbolsLis
     interpretBCKWNTimes leftmost = ntimes (whenFires Data.Map.! leftmost) interpretBCKWOnce
 
     factorize :: String -> String
-    factorize = (flip $ foldr (uncurry Data.List.Utils.replace)) factorizations
+    factorize = (flip $ foldr (uncurry Data.List.Extra.replace)) factorizations
 
     developOnce :: Char -> String
     developOnce c = foldr (\(i, o) (h:t) -> if i == h then o else t) [c] inputMap
 
     cocoToBCKW :: String -> String
-    cocoToBCKW = (flip $ foldr (uncurry Data.List.Utils.replace)) developments
+    cocoToBCKW = (flip $ foldr (uncurry Data.List.Extra.replace)) developments
 
     interpretCoco :: String -> String
     interpretCoco = factorize . showBCKW . interpretBCKW . readBCKW . cocoToBCKW

@@ -1,5 +1,5 @@
 all:
-	ghc -package MissingH -package containers -package array bckw_interpreter.hs -O3 -o interpreter.exe
+	ghc -package extra -package containers -package array bckw_interpreter.hs -O3 -o interpreter.exe
 	time ./interpreter.exe
 
 clean:
