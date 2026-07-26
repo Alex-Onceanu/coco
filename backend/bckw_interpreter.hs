@@ -6,8 +6,13 @@ import Data.Maybe (fromJust)
 import qualified Data.Map
 import TypeCheck (typeCheck)
 
-import Data.JSString (JSString, pack, unpack)
-import qualified Data.JSString as JSS
+
+import GHC.JS.Prim (JSVal, fromJSString, toJSString)
+import GHC.JS.Foreign.Callback
+  ( Callback, syncCallback1', releaseCallback )
+
+foreign import javascript "((f) => { globalThis.interpret = f; })"
+  install :: Callback (JSVal -> IO JSVal) -> IO ()
 
 -- B = \f g x -> f (g x)
 -- C = \f x y -> f y x
@@ -15,15 +20,13 @@ import qualified Data.JSString as JSS
 -- W = \f x -> f x x
 data AST = B | C | K | W | Symbol Char | Node (AST, AST)
 
-hsInterpret :: JSString -> JSString -> JSString -> JSString -> JSString -> JSString -> JSString
-hsInterpret symbols develops factors steps types expr =
-  pack $ interpret (unpack symbols) (unpack develops) (unpack factors) (unpack whenFires) (unpack types) (unpack expr)
-
-interpret :: String -> String -> String -> String -> String -> String -> String
-interpret symbols develops factors steps types expr = case typeCheck (symbolsList, lines types) expr of
+interpret :: String -> String
+interpret inpp = case typeCheck (symbolsList, lines types) expr of
   Nothing -> "Type error :("
   Just x -> interpretCocoOnce (fromJust $ find (/= '`') $ fst x) (fst x) ++ "," ++ (snd x)
   where
+    symbols:develops:factors:steps:types:expr:_ = lines inpp
+
     symbolsList :: [Char]
     symbolsList = fmap (\(h:_) -> h) $ lines symbols
 
@@ -109,5 +112,7 @@ interpret symbols develops factors steps types expr = case typeCheck (symbolsLis
     interpretCoco :: String -> String
     interpretCoco = factorize . showBCKW . interpretBCKW . readBCKW . cocoToBCKW
 
-foreign export javascript "hsInterpret"
-  hsInterpret :: JSString -> JSString -> JSString -> JSString -> JSString -> JSString -> JSString 
+main = do
+  cb <- syncCallback1' $ \arg ->
+    pure (toJSString (interpret (fromJSString arg)))
+  install cb
