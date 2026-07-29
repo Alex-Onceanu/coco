@@ -18,7 +18,7 @@
 
     <svg id="spellSVG" version="1.0" xmlns="http://www.w3.org/2000/svg"
     width="400.000000pt" height="400.000000pt" viewBox="0 0 100.0 100.0"
-    preserveAspectRatio="xMidYMid meet">
+    preserveAspectRatio="xMidYMid meet" style="transition: transform 330ms cubic-bezier(0.23, 0, 0.23, 1);">
     </svg> 
 
    <script>
@@ -28,6 +28,7 @@
     var db = "";
     var currentSpell = null;
     var nameToSymbol = {};
+    var symbolToName = {}
     var sigils = {};
 
     const svgLink = 'http://www.w3.org/2000/svg'
@@ -38,7 +39,6 @@
 
     function jsonToCoco(curr)
     {
-
         if(curr["what"] == "circle")
         {
             var ans = "(";
@@ -51,9 +51,44 @@
         }
     }
 
-    function cocoToJSON(src)
+    function cocoToJSON(src, i, parity)
     {
+        if(src[i] == '`')
+        {
+            const xs = [[0.75, -0.75, 0, 0], [0.53, -0.53, -0.53, 0.53]];
+            const ys = [[0, 0, 0.75, -0.75], [0.53, -0.53, 0.53, -0.53]];
+            const as = [[90, -90, 0, 180], [45, -135, -45, 135]];
 
+            var next = cocoToJSON(src, i + 1, !parity);
+            var next2 = cocoToJSON(src, Number(next[0]), !parity);
+
+            var fs = [structuredClone(next[1]), structuredClone(next[1]), structuredClone(next[1]), structuredClone(next[1])];
+            
+            for(var i = 0; i < 4; i++)
+            {
+                fs[i]["x"] = xs[Number(parity)][i];
+                fs[i]["y"] = ys[Number(parity)][i];
+                fs[i]["angle"] = as[Number(parity)][i];
+            }
+
+            return [Number(next2[0]), {
+                "what" : "circle",
+                "x" : 0,
+                "y" : 0,
+                "scale" : 0.4,
+                "content" : [ next2[1], fs[0], fs[1], fs[2], fs[3] ]
+            }]
+        }
+        else
+        {
+            return [i + 1, {
+                "what" : symbolToName[src[i]],
+                "x" : 0,
+                "y" : 0,
+                "scale" : 1.0,
+                "angle" : 0
+            }]
+        }
     }
 
     window.addEventListener('HaskellReady', () => {
@@ -69,9 +104,22 @@
     function sendToHaskell() {
       if (window.processWithHaskell) {
         var s = jsonToCoco(currentSpell);
-        const response = window.processWithHaskell(db + "|" + s);
-        console.log(response);
-        renderSpell(cocoToJSON(response), 1.0);
+        const ans = window.processWithHaskell(db + "|" + s).split(',');
+        var red = ans[0];
+        var type = ans[1];
+        console.log("Type : " + type);
+        var currentSpell2 = cocoToJSON(red, 0, false)[1];
+        currentSpell2["scale"] = currentSpell["scale"];
+        currentSpell = currentSpell2;
+        svgId.style.transform = "scale(0)";
+        svgId.addEventListener(
+        "transitionend",
+            () => {
+                document.querySelectorAll("svg g").forEach(g => g.remove());
+                document.querySelectorAll("svg circle").forEach(g => g.remove());
+                renderSpell(currentSpell, 1.0);
+                svgId.style.transform = "scale(1)";
+            }, { once: true });
       } else {
         console.error("Coco backend failed to load.");
       }
@@ -113,6 +161,7 @@
 
             rows.forEach(i => { sigils[i[0]] = i[6]; });
             rows.forEach(i => { nameToSymbol[i[0]] = i[1]; });
+            rows.forEach(i => { symbolToName[i[1]] = i[0]; });
             rows.forEach(i => { db += i[1] + '\n'; });
             db = db.substring(0, db.length - 1) + '|';
             rows.forEach(i => { db += i[3] + '\n'; });
