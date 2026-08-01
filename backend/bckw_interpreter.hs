@@ -1,20 +1,20 @@
-{-# LANGUAGE JavaScriptFFI #-}
+-- {-# LANGUAGE JavaScriptFFI #-}
 
-module Main where
+-- module Main where
 
-import GHC.JS.Foreign.Callback (syncCallback1', Callback)
-import GHC.JS.Prim (JSVal, fromJSString, toJSString)
+-- import GHC.JS.Foreign.Callback (syncCallback1', Callback)
+-- import GHC.JS.Prim (JSVal, fromJSString, toJSString)
 
 import Data.List (find, stripPrefix)
 import Data.Maybe (fromJust)
 import qualified Data.Map
 import TypeCheck (typeCheck)
 
-foreign import javascript "((cb) => { window.processWithHaskell = cb; })"
-  registerFunction :: Callback (JSVal -> IO JSVal) -> IO ()
+-- foreign import javascript "((cb) => { window.processWithHaskell = cb; })"
+--   registerFunction :: Callback (JSVal -> IO JSVal) -> IO ()
 
-foreign import javascript "(() => { window.dispatchEvent(new CustomEvent('HaskellReady')); })"
-  notifyReady :: IO ()
+-- foreign import javascript "(() => { window.dispatchEvent(new CustomEvent('HaskellReady')); })"
+--   notifyReady :: IO ()
 
 -- B = \f g x -> f (g x)
 -- C = \f x y -> f y x
@@ -129,18 +129,18 @@ interpret inpp =
     interpretCoco :: String -> String
     interpretCoco = factorize . showBCKW . interpretBCKW . readBCKW . cocoToBCKW
 
-haskellProcessor :: JSVal -> IO JSVal
-haskellProcessor inputVal = do
-  let inputStr = fromJSString inputVal
-  let transformed = interpret inputStr
-  return (toJSString transformed)
+-- haskellProcessor :: JSVal -> IO JSVal
+-- haskellProcessor inputVal = do
+--   let inputStr = fromJSString inputVal
+--   let transformed = interpret inputStr
+--   return (toJSString transformed)
 
-main :: IO ()
-main = do
-  cb <- syncCallback1' haskellProcessor
-  registerFunction cb
+-- main :: IO ()
+-- main = do
+--   cb <- syncCallback1' haskellProcessor
+--   registerFunction cb
 
-  notifyReady
-  putStrLn "Coco backend initialized."
+--   notifyReady
+--   putStrLn "Coco backend initialized."
 
--- main = print $ interpret "H\nT\nD|H\nT\nD|H\nT\nD|1\n1\n1|E\nAEE\nAEE|(TDTHH)"
+main = print $ interpret "H\nT\nD|H\nT\nD|H\nT\nD|1\n1\n1|E\nAEE\nAEE|(TDTHH)"

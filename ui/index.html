@@ -65,7 +65,7 @@
             var fs = [];
 
             if(spellStyle[next[1]["what"]] == null 
-            || spellStyle[next[1]["what"]] == [])
+            || spellStyle[next[1]["what"]].length <= 0)
             {
                 fs = [structuredClone(next[1]), structuredClone(next[1]), structuredClone(next[1]), structuredClone(next[1])];
 
@@ -113,29 +113,21 @@
         }
     });
 
-    function spellStyleOfJSON(i, d, j)
-    {
-        if(j["what"] == "circle")
-        {
-            j["content"].forEach(e => { spellStyleOfJSON(i + 1, d, e); });
+    function spellStyleOfJSON(i, d, j) {
+        if (j["what"] === "circle") {
+            j.content.forEach(e => spellStyleOfJSON(i + 1, d, e));
+            return;
         }
-        else
-        {
-            if(d[j["what"]] == null)
-            {
-                d[j["what"]] = Array.from({ length: i + 1 }, () => []);
-                d[j["what"]][i] = [j];
-            }
-            else if(d[j["what"]].length <= i)
-            {
-                d[j["what"]].push(...Array.from({ length: 1 + i - d[j["what"]].length }, () => []));
-                d[j["what"]][i] = [j];
-            }
-            else
-            {
-                d[j["what"]][i].push(j);
-            }
+
+        if (!d[j["what"]]) {
+            d[j["what"]] = [];
         }
+
+        while (d[j["what"]].length <= i) {
+            d[j["what"]].push([]);
+        }
+
+        d[j["what"]][i].push(j);
     }
 
     function idOfDiff(a, b, parentId = "c0")
@@ -189,43 +181,6 @@
                 }
 
                 return id;
-
-                                
-                // var id = a["id"];
-                // if(a["content"].length != b["content"].length) return id;
-
-                // var singleOne = null;
-                // var na = structuredClone(a["content"]);
-                // na.sort();
-                // var nb = structuredClone(b["content"]);
-                // nb.sort();
-
-                // for(var i = 0; i < na.length; i++)
-                // {
-                //     var diff = idOfDiff(na[i], nb[i], id);
-                    
-                //     if(diff == id)
-                //     {
-                //         console.log("different sigil in same circle !");
-                //         return id;
-                //     }
-                //     else if(diff != null)
-                //     {
-                //         if(singleOne == null)
-                //         {
-                //             console.log("single one set !");
-                //             singleOne = diff;
-                //         }
-                //         else
-                //         {
-                //             console.log("second one, these circles have different content")
-                //             return id;
-                //         }
-                //     }
-                // }
-
-                // console.log("single difference in circle !");
-                // return singleOne;
             }
             else
             {
@@ -271,14 +226,19 @@
       if (window.processWithHaskell) {
         var spellStyle = {};
         spellStyleOfJSON(-1, spellStyle, currentSpell);
+        spellStyle = Object.fromEntries(
+            Object.entries(spellStyle).map(([key, value]) => [
+                key,
+                value.filter(m => m.length > 0)
+            ])
+        );
 
         var s = jsonToCoco(currentSpell);
-        console.log(s);
         const ans = window.processWithHaskell(db + "|" + s).split(',');
 
         var red = ans[0];
         var type = ans[1];
-        console.log("Type : " + type);
+        console.log(`Red : ${red}, Type : ${type}`);
         var currentSpell2 = cocoToJSON(red, 0, false, spellStyle)[1];
         
         currentSpell2["scale"] = currentSpell["scale"];

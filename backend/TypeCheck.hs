@@ -279,6 +279,8 @@ fullPath lx g w vp prio0 =
         disambiguate ((h1, d1, e1) : (h2, d2, e2) : t) =
             if e1 /= e2 then (h1, d1, e1)
             else if h1 == h2 then disambiguate $ (h2,d2,e2) : t
+            else if concatMap flattenExpr h1 == (concat $ reverse $ fmap flattenExpr h2)
+                then disambiguate $ (if length h1 <= length h2 then (h1,d1,e1) else (h2,d2,e2)) : t
             else error $ "Ambiguity between " ++ show h1 ++ " and " ++ show h2
 
         -- groups by error nb asc.
