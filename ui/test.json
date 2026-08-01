@@ -3,21 +3,8 @@
     "x" : 0,
     "y" : 0,
     "scale" : 1.0,
+    "id" : "c0",
     "content" : [
-        {
-            "what" : "column",
-            "x" : -0.75,
-            "y" : 0,
-            "scale" : 1.0,
-            "angle" : -90
-        },
-        {
-            "what" : "column",
-            "x" : 0.75,
-            "y" : 0,
-            "scale" : 1.0,
-            "angle" : 90
-        },
         {
             "what" : "column",
             "x" : 0,
@@ -29,7 +16,8 @@
             "what" : "circle",
             "x" : 0,
             "y" : 0,
-            "scale" : 0.5,
+            "scale" : 0.4,
+            "id" : "c1",
             "content" : [
                 {
                     "what" : "light",
@@ -39,7 +27,7 @@
                     "angle" : 0
                 },
                 {
-                    "what" : "levitation",
+                    "what" : "column",
                     "x" : 0.75,
                     "y" : 0,
                     "scale" : 1.0,
@@ -53,14 +41,7 @@
                     "angle" : -90
                 },
                 {
-                    "what" : "levitation",
-                    "x" : 0,
-                    "y" : -0.75,
-                    "scale" : 1.0,
-                    "angle" : 180
-                },
-                {
-                    "what" : "levitation",
+                    "what" : "column",
                     "x" : 0,
                     "y" : 0.75,
                     "scale" : 1.0,
