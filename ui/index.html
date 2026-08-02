@@ -8,9 +8,9 @@
 </head>
 <body style="background-color: #101010;">
 
-    <label for="jsonInput" style="color: white;">JSON ---></label>
+    <label for="jsonInput" style="color: white;">JSON --- </label>
     <input type="file" id="jsonInput" accept=".json">
-    <label for="csvInput" style="color: white;">CSV ---></label>
+    <label for="csvInput" style="color: white;">CSV --- </label>
     <input type="file" id="csvInput" accept=".csv">
 
     <button id="submitBtn" onclick="runOneStep()" disabled>Waiting for input</button>
@@ -23,12 +23,15 @@
 
    <script>
     var backendReady = false;
-    var csvReady = false;
-    var jsonReady = false;
-    var db = "";
+    var csvReady = true;
+    var jsonReady = true;
+
+    var db = ""
+    
     var currentSpell = null;
     var nameToSymbol = {};
-    var symbolToName = {}
+    var symbolToName = {};
+    var isPositional = {};
     var sigils = {};
 
     const svgLink = 'http://www.w3.org/2000/svg'
@@ -51,16 +54,32 @@
         }
     }
 
+    function giveNewIds(who, id)
+    {               
+        var currId = id;
+        if(who["what"] == "circle")
+        {
+            who["id"] = "c" + currId++;
+            for(var c of who["content"])
+            {
+                currId = giveNewIds(c, currId);
+            }
+        }
+        return currId;
+    }
+
     function cocoToJSON(src, i, parity, spellStyle, id = 0)
     {
         if(src[i] == '`')
         {
-            const xs = [[0.75, -0.75, 0, 0], [0.53, -0.53, -0.53, 0.53]];
-            const ys = [[0, 0, 0.75, -0.75], [0.53, -0.53, 0.53, -0.53]];
+            const dd = 0.64;
+            const ddr = Number((dd * Math.sqrt(2) / 2).toFixed(2));
+            const xs = [[dd, -dd, 0, 0], [ddr, -ddr, -ddr, ddr]];
+            const ys = [[0, 0, -dd, dd], [-ddr, ddr, -ddr, ddr]];
             const as = [[90, -90, 0, 180], [45, -135, -45, 135]];
 
             var next = cocoToJSON(src, i + 1, !parity, spellStyle, id + 1);
-            var next2 = cocoToJSON(src, Number(next[0]), !parity, spellStyle, next[2]);
+            var nextId = next[2];
 
             var fs = [];
 
@@ -74,6 +93,7 @@
                     fs[i]["x"] = xs[Number(parity)][i];
                     fs[i]["y"] = ys[Number(parity)][i];
                     fs[i]["angle"] = as[Number(parity)][i];
+                    nextId = giveNewIds(fs[i], nextId);
                 }
             }
             else
@@ -81,15 +101,38 @@
                 fs = spellStyle[next[1]["what"]][spellStyle[next[1]["what"]].length - 1];
                 spellStyle[next[1]["what"]].pop();
             }
+            var next2 = cocoToJSON(src, Number(next[0]), !parity, spellStyle, nextId);
+            nextId = next2[2];
+            var central = next2[1];
+            if(spellStyle[next2[1]["what"]] != null 
+            && spellStyle[next2[1]["what"]].length > 0)
+            {
+                if(spellStyle[next2[1]["what"]][spellStyle[next2[1]["what"]].length - 1].length > 1)
+                {
+                    central = {
+                        "what" : "circle",
+                        "x" : 0,
+                        "y" : 0,
+                        "scale" : 0.3,
+                        "id" : "c" + (nextId++),
+                        "content" : spellStyle[next2[1]["what"]][spellStyle[next2[1]["what"]].length - 1]
+                    };
+                }
+                else
+                {
+                    central = spellStyle[next2[1]["what"]][spellStyle[next2[1]["what"]].length - 1][0];
+                }
+                spellStyle[next2[1]["what"]].pop();
+            }
 
             return [next2[0], {
                 "what" : "circle",
                 "x" : 0,
                 "y" : 0,
-                "scale" : 0.4,
+                "scale" : 0.3,
                 "id" : "c" + id,
-                "content" : [ next2[1], ...fs ]
-            }, next2[2]]
+                "content" : [ central, ...fs ]
+            }, nextId]
         }
         else
         {
@@ -115,19 +158,28 @@
 
     function spellStyleOfJSON(i, d, j) {
         if (j["what"] === "circle") {
-            j.content.forEach(e => spellStyleOfJSON(i + 1, d, e));
-            return;
+            var finali = i + 1;
+            for(var e of j["content"])
+            {
+                finali = spellStyleOfJSON(finali, d, e);
+            }
+            return finali;
         }
 
-        if (!d[j["what"]]) {
-            d[j["what"]] = [];
+        if(isPositional[j["what"]])
+        {
+            if (!d[j["what"]]) {
+                d[j["what"]] = [];
+            }
+    
+            while (d[j["what"]].length <= i) {
+                d[j["what"]].push([]);
+            }
+    
+            d[j["what"]][i].push(j);
         }
 
-        while (d[j["what"]].length <= i) {
-            d[j["what"]].push([]);
-        }
-
-        d[j["what"]][i].push(j);
+        return i;
     }
 
     function idOfDiff(a, b, parentId = "c0")
@@ -237,6 +289,11 @@
         const ans = window.processWithHaskell(db + "|" + s).split(',');
 
         var red = ans[0];
+        if(red == "Type error :(")
+        {
+            alert("Type error :(");
+            return;
+        }
         var type = ans[1];
         console.log(`Red : ${red}, Type : ${type}`);
         var currentSpell2 = cocoToJSON(red, 0, false, spellStyle)[1];
@@ -300,9 +357,10 @@
             const text = await file.text();
             const rows = text.trim().split('\n').map(row => row.split(','));
 
-            rows.forEach(i => { sigils[i[0]] = i[6]; });
+            rows.forEach(i => { sigils[i[0]] = i[7]; });
             rows.forEach(i => { nameToSymbol[i[0]] = i[1]; });
             rows.forEach(i => { symbolToName[i[1]] = i[0]; });
+            rows.forEach(i => { isPositional[i[0]] = Boolean(i[6] == "yes"); });
             rows.forEach(i => { db += i[1] + '\n'; });
             db = db.substring(0, db.length - 1) + '|';
             rows.forEach(i => { db += i[3] + '\n'; });
@@ -329,67 +387,6 @@
 
         csvInput.value = "";
     })
-
-    // function newCircle(x, y, s, id)
-    // {
-    //     const parentG = document.createElementNS(svgLink, 'g');
-    //     parentG.id = id;
-    //     const circle = document.createElementNS(svgLink, 'circle');
-    //     circle.setAttribute('cx', x);
-    //     circle.setAttribute('cy', y);
-    //     circle.setAttribute('r', radiusRef);
-    //     circle.setAttribute('stroke', 'white');
-    //     circle.setAttribute('fill', 'none');
-    //     circle.setAttribute('stroke-width', '1');
-    //     circle.setAttribute('transform', `scale(${s}, ${s})`);
-    //     parentG.appendChild(circle);
-    //     svgId.appendChild(parentG);
-    // }
-
-    // function newSigil(which, x, y, s, angle, circleId)
-    // {
-    //     const path = document.createElementNS(svgLink, 'path');
-    //     path.setAttribute('d', sigils[which]);
-
-    //     const g = document.createElementNS(svgLink, 'g'); 
-    //     g.setAttribute('fill', 'white');
-    //     g.appendChild(path);
-        
-    //     const bbox = path.getBBox();
-    //     const centerX = bbox.x + bbox.width / 2;
-    //     const centerY = bbox.y + bbox.height / 2;
-        
-    //     g.setAttribute('transform', `
-    //     translate(${x}, ${y}) 
-    //     rotate(${angle}) 
-    //     scale(${s / 100}, ${-s / 100})
-    //     translate(${-centerX}, ${-centerY})
-    //     `);
-
-    //     document.getElementById(circleId).appendChild(g);
-    // }
-
-    // function renderSpell(data, scale, circleId = "c0")
-    // {
-    //     const off = 50;
-    //     var radius = scale * radiusRef;
-    //     var x = data["x"];
-    //     var y = data["y"];
-    //     var s = scale * data["scale"];
-
-    //     if(data["what"] == "circle")
-    //     {
-    //         newCircle(off / s + radius * x, off / s + radius * y, s, data["id"]);
-    //         for(var sigil in data["content"])
-    //         {
-    //             renderSpell(data["content"][sigil], s, data["id"]);
-    //         }
-    //     }
-    //     else
-    //     {
-    //         newSigil(data["what"], off + radius * x, off - radius * y, s, data["angle"], circleId);
-    //     }
-    // }
 
     function newCircle(x, y, s, id, parentTarget)
     {
@@ -448,10 +445,6 @@
         
         let x = data["x"] * radiusRef;
         let y = data["y"] * radiusRef;
-
-        if (data["what"] !== "circle") {
-            y = -y;
-        }
 
         if (isRoot) {
             x += off;

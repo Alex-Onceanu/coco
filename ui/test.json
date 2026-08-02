@@ -4,57 +4,107 @@
     "y" : 0,
     "scale" : 1.0,
     "id" : "c0",
+    "angle" : 0,
     "content" : [
         {
-            "what" : "column",
+            "what" : "composition",
             "x" : 0,
-            "y" : 0.75,
-            "scale" : 1.0,
+            "y" : 0,
+            "scale" : 40.0,
             "angle" : 0
         },
         {
-            "what" : "circle",
+            "what" : "fire",
             "x" : 0,
+            "y" : -0.75,
+            "scale" : 0.8,
+            "angle" : 0
+        },
+        {
+            "what" : "water",
+            "x" : 0.53,
+            "y" : -0.53,
+            "scale" : 0.8,
+            "angle" : 45
+        },
+        {
+            "what" : "water",
+            "x" : -0.53,
+            "y" : -0.53,
+            "scale" : 0.8,
+            "angle" : -45
+        },
+        {
+            "what" : "circle",
+            "x" : 0.65,
             "y" : 0,
-            "scale" : 0.4,
+            "scale" : 0.25,
             "id" : "c1",
+            "angle" : 0,
             "content" : [
                 {
-                    "what" : "light",
-                    "x" : 0,
-                    "y" : 0,
-                    "scale" : 1.0,
-                    "angle" : 0
-                },
-                {
                     "what" : "column",
-                    "x" : 0.75,
+                    "x" : -0.75,
                     "y" : 0,
                     "scale" : 1.0,
-                    "angle" : 90
-                },
+                    "angle" : -90
+                }
+            ]
+        },
+        {
+            "what" : "circle",
+            "x" : -0.65,
+            "y" : 0,
+            "scale" : 0.25,
+            "id" : "c3",
+            "angle" : 0,
+            "content" : [
                 {
-                    "what" : "levitation",
+                    "what" : "convergence",
                     "x" : -0.75,
                     "y" : 0,
                     "scale" : 1.0,
                     "angle" : -90
                 },
                 {
-                    "what" : "column",
+                    "what" : "crosshair",
+                    "x" : 0.75,
+                    "y" : 0,
+                    "scale" : 1.0,
+                    "angle" : 0
+                },
+                {
+                    "what" : "composition",
+                    "x" : 0,
+                    "y" : 0,
+                    "scale" : 35,
+                    "angle" : 0
+                },
+                {
+                    "what" : "composition",
                     "x" : 0,
                     "y" : 0.75,
-                    "scale" : 1.0,
+                    "scale" : 35,
                     "angle" : 0
                 }
             ]
         },
         {
-            "what" : "column",
+            "what" : "circle",
             "x" : 0,
-            "y" : -0.75,
-            "scale" : 1.0,
-            "angle" : 180
+            "y" : 0.65,
+            "scale" : 0.25,
+            "id" : "c2",
+            "angle" : 0,
+            "content" : [
+                {
+                    "what" : "column",
+                    "x" : -0.75,
+                    "y" : 0,
+                    "scale" : 1.0,
+                    "angle" : -90
+                }
+            ]
         }
     ]
 }

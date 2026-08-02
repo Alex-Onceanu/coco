@@ -2,6 +2,7 @@ module TypeCheck (typeCheck) where
 
 import Data.Char (digitToInt, intToDigit, ord, isDigit, isLower)
 import Data.List (foldl1', groupBy, group, sort, sortOn, partition)
+import Data.Either (lefts, rights)
 import qualified Data.Map as Map
 import qualified Data.Set as Set
 import Data.Graph (Graph, buildG)
@@ -231,12 +232,14 @@ stableVertexToPath lx g v w = developUntilStable lx $ removeDuplicates $ vertexT
                         (nb, ns) = distinct seen h
                         (nb', ns') = distinct ns (SubExpr t)
 
-fullPath :: Int -> Graph -> Map.Map (Int, Int) [Int] -> Map.Map Int [Expr Int] -> [[Int]] -> ([Expr Int], Int)
+fullPath :: Int -> Graph -> Map.Map (Int, Int) [Int] -> Map.Map Int [Expr Int] -> [[Int]] -> Either ([Expr Int], [Expr Int]) ([Expr Int], Int)
 fullPath lx g w vp prio0 =
-    (\(a, b, _) -> (reverse a, b)) $ auxPath 0 Set.empty (cycle prio0) [] 0
+    case auxPath 0 Set.empty (cycle prio0) [] 0 of
+        Left er -> Left er
+        Right (a, b, _) -> Right (reverse a, b)
     where
-        auxPath :: Int -> Set.Set Int -> [[Int]] -> [Expr Int] -> Int -> ([Expr Int], Int, Int)
-        auxPath err used prio acc src | length used == lx = (acc, src, err)
+        auxPath :: Int -> Set.Set Int -> [[Int]] -> [Expr Int] -> Int -> Either ([Expr Int], [Expr Int]) ([Expr Int], Int, Int)
+        auxPath err used prio acc src | length used == lx = Right (acc, src, err)
         auxPath err used prio acc src = leftMost 
             $ fmap (fmap (\((next, label), err') -> 
                         auxPath (err + err') 
@@ -267,21 +270,31 @@ fullPath lx g w vp prio0 =
         flattenExpr (Leaf x) = [x]
         flattenExpr (SubExpr l) = concatMap flattenExpr l
 
-        leftMost :: [[([Expr Int], Int, Int)]] -> ([Expr Int], Int, Int)
-        leftMost [] = ([], 0, 0)
-        leftMost (l : t) = case sortOn (\(_, _, c) -> c) $ filter (not . null . (\(a, _, _) -> a)) l of 
-            [] -> leftMost t
-            [x] -> x
-            t' -> disambiguate t'
+        leftMost :: [[Either ([Expr Int], [Expr Int]) ([Expr Int], Int, Int)]] -> Either ([Expr Int], [Expr Int]) ([Expr Int], Int, Int)
+        leftMost [] = Right ([], 0, 0)
+        leftMost (l : t) = case lefts l of
+            [] -> case sortOn (\(_, _, c) -> c) $ filter (not . null . (\(a, _, _) -> a)) $ rights l of 
+                    [] -> leftMost t
+                    [x] -> Right x
+                    t' -> disambiguate t'
+            (h:_) -> Left h
 
-        disambiguate :: [([Expr Int], Int, Int)] ->  ([Expr Int], Int, Int)
-        disambiguate [x] = x
+        disambiguate :: [([Expr Int], Int, Int)] -> Either ([Expr Int], [Expr Int]) ([Expr Int], Int, Int)
+        disambiguate [x] = Right x
         disambiguate ((h1, d1, e1) : (h2, d2, e2) : t) =
-            if e1 /= e2 then (h1, d1, e1)
-            else if h1 == h2 then disambiguate $ (h2,d2,e2) : t
-            else if concatMap flattenExpr h1 == (concat $ reverse $ fmap flattenExpr h2)
-                then disambiguate $ (if length h1 <= length h2 then (h1,d1,e1) else (h2,d2,e2)) : t
-            else error $ "Ambiguity between " ++ show h1 ++ " and " ++ show h2
+            if e1 /= e2 then Right (h1, d1, e1)
+            else if h1 == h2 || areEquivalent h1 h2 then disambiguate $ (h2,d2,e2) : t
+            else Left (h1, h2)
+
+        areEquivalent :: [Expr Int] -> [Expr Int] -> Bool
+        areEquivalent [SubExpr l] x = rightAssoc (reverse x) (SubExpr l)
+        areEquivalent x [SubExpr l] = rightAssoc (reverse x) (SubExpr l)
+        areEquivalent _ _ = False
+
+        rightAssoc :: [Expr Int] -> Expr Int -> Bool
+        rightAssoc [SubExpr [h1], SubExpr [h2]] (SubExpr [h1', h2']) = h1 == h1' && h2 == h2'
+        rightAssoc ((SubExpr [h]) : t) (SubExpr (he : [te])) = (h == he) && rightAssoc t te
+        rightAssoc _ _ = False
 
         -- groups by error nb asc.
         sortPrio :: [[Int]] -> [(Int, Expr Int)] -> [[((Int, Expr Int), Int)]]
@@ -305,19 +318,34 @@ typeCheck typeFromCharSrc src =
         typeCheckExpr :: Expr Char -> Maybe (Expr Char, Type)
         typeCheckExpr (Leaf c) | not $ Map.member c typeFromChar = error ("didnt find c = " ++ show c ++ " in typeFromChar = " ++ show typeFromChar)
         typeCheckExpr (Leaf c) = Just (Leaf c, typeFromChar Map.! c)
-        typeCheckExpr (SubExpr l) =
-            if any isNothing next || null order then Nothing
-            else if not $ Map.member dst v then error ("Didnt find dst = " ++ show dst ++ " in v = " ++ show v)
-            else Just (ans, v Map.! dst)
+        typeCheckExpr (SubExpr l) = 
+            case fullPath n g w vp prio of 
+                Left (h1, h2) -> error $ "Ambiguity between " 
+                    ++ (exprToBinaryTree $ mapExpr (\i -> ec !! (i - 1)) $ SubExpr h1) 
+                    ++ " and " ++ (exprToBinaryTree $ mapExpr (\i -> ec !! (i - 1)) $ SubExpr h2)
+                Right (order, dst) -> 
+                    if any isNothing next || null order then Nothing
+                    else if not $ Map.member dst v then error ("Didnt find dst = " ++ show dst ++ " in v = " ++ show v)
+                    else Just (ans, v Map.! dst)
+                    where
+                        ans = mapExpr (\i -> ec !! (i - 1)) $ SubExpr order
             where
-                next = fmap typeCheckExpr l
-                (prio, l') = groupSymbols $ fmap fromJust next
+                -- next = fmap typeCheckExpr l
+                -- (prio, l') = groupSymbols $ fmap fromJust next
+                
+                prio = computePrio gr
+                l' = fmap fromJust next
+                next = fmap (typeCheckExpr . (\(h : _) -> h)) gr
+                gr = group $ sort l
+
                 (ec, ty) = unzip l'
                 (g, v, w, ti) = appsGraph ty
                 n = length ec
                 vp = withRepr n ty ti $ stableVertexToPath n g v w
-                (order, dst) = fullPath n g w vp prio
-                ans = mapExpr (\i -> ec !! (i - 1)) $ SubExpr order
+
+        -- exprReverse :: Expr Int -> Expr Int
+        -- exprReverse (Leaf a) = Leaf a
+        -- exprReverse (SubExpr l) = SubExpr (reverse $ fmap (exprReverse) l)
 
         withRepr :: Int -> [Type] -> Map.Map Type Int -> Map.Map Int [Expr Int] -> Map.Map Int [Expr Int]
         withRepr lx ty ti vp = Map.union vp $ Map.fromList [(x, vp Map.! (ti Map.! (ty !! (x - 1)))) | x <- take lx [1..], not $ Map.member x vp]
@@ -327,8 +355,7 @@ typeCheck typeFromCharSrc src =
             where l' = group $ sort l
 
         computePrio :: [[a]] -> [[Int]]
-        computePrio ll = reverse 
-            $ fmap (fmap fst) 
+        computePrio ll = fmap (fmap fst) 
             $ groupBy eqSnd 
             $ sortOn snd 
             $ fmap (\(i, l) -> (i, length l)) 
