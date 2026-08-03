@@ -235,7 +235,7 @@ stableVertexToPath lx g v w = developUntilStable lx $ removeDuplicates $ vertexT
 fullPath :: Int -> Graph -> Map.Map (Int, Int) [Int] -> Map.Map Int [Expr Int] -> [[Int]] -> Either ([Expr Int], [Expr Int]) ([Expr Int], Int)
 fullPath lx g w vp prio0 =
     case auxPath 0 Set.empty (cycle prio0) [] 0 of
-        Left er -> Left er
+        Left (er1, er2) -> Left (reverse er1, reverse er2)
         Right (a, b, _) -> Right (reverse a, b)
     where
         auxPath :: Int -> Set.Set Int -> [[Int]] -> [Expr Int] -> Int -> Either ([Expr Int], [Expr Int]) ([Expr Int], Int, Int)
@@ -284,6 +284,7 @@ fullPath lx g w vp prio0 =
         disambiguate ((h1, d1, e1) : (h2, d2, e2) : t) =
             if e1 /= e2 then Right (h1, d1, e1)
             else if h1 == h2 || areEquivalent h1 h2 then disambiguate $ (h2,d2,e2) : t
+            -- else error $ "error = " ++ show e1
             else Left (h1, h2)
 
         areEquivalent :: [Expr Int] -> [Expr Int] -> Bool
@@ -319,7 +320,7 @@ typeCheck typeFromCharSrc src =
         typeCheckExpr (Leaf c) | not $ Map.member c typeFromChar = error ("didnt find c = " ++ show c ++ " in typeFromChar = " ++ show typeFromChar)
         typeCheckExpr (Leaf c) = Just (Leaf c, typeFromChar Map.! c)
         typeCheckExpr (SubExpr l) = 
-            case fullPath n g w vp prio of 
+            case fullPath n g w vp ([]:prio) of 
                 Left (h1, h2) -> error $ "Ambiguity between " 
                     ++ (exprToBinaryTree $ mapExpr (\i -> ec !! (i - 1)) $ SubExpr h1) 
                     ++ " and " ++ (exprToBinaryTree $ mapExpr (\i -> ec !! (i - 1)) $ SubExpr h2)
@@ -355,7 +356,8 @@ typeCheck typeFromCharSrc src =
             where l' = group $ sort l
 
         computePrio :: [[a]] -> [[Int]]
-        computePrio ll = fmap (fmap fst) 
+        computePrio ll =
+            fmap (fmap fst) 
             $ groupBy eqSnd 
             $ sortOn snd 
             $ fmap (\(i, l) -> (i, length l)) 

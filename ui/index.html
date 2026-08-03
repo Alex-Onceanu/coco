@@ -40,18 +40,23 @@
     const csvInput = document.getElementById("csvInput");
     const radiusRef = 45;
 
+    // (B⍲⍲∮∮∮∮(⊢⊢)(⊢⊢)(∆∆⊹⊹BBB)(∆∆⊹⊹BBB)(⊢⊢)(⊢⊢))
+
     function jsonToCoco(curr)
     {
+        const d = curr.x * curr.x + curr.y * curr.y;
+        var ans = "";
         if(curr["what"] == "circle")
         {
-            var ans = "(";
+            ans = "(";
             curr["content"].forEach(i => { ans += jsonToCoco(i); });
-            return ans + ')';
+            ans += ')';
         }
         else
         {
-            return nameToSymbol[curr["what"]];
+            ans = nameToSymbol[curr["what"]];
         }
+        return d <= 0.001 ? ans : ans + ans;
     }
 
     function giveNewIds(who, id)
@@ -68,82 +73,143 @@
         return currId;
     }
 
-    function cocoToJSON(src, i, parity, spellStyle, id = 0)
+    function preventIntersection(a, b)
+    {
+        var intersection = a.filter(x => b.indexOf(x) >= 0);
+        while(intersection.length > 0)
+        {
+            if(a.length == 0 || b.length == 0) alert("Impossible bomboclat error : seen.length = 0??");
+            if(b.length > 1) {
+                if(intersection.indexOf(b[0]) >= 0) {
+                    const s = [b[0], b[1]];
+                    b.splice(0, 1);
+                    b.unshift(s);
+                } else {
+                    for(var e = 1; e < b.length; e++) {
+                        if(intersection.indexOf(b[e]) >= 0) {
+                            const s = [b[e - 1], b[e]];
+                            b.splice(0, e + 1);
+                            b.unshift(s);
+                            break;
+                        }
+                    }
+                }
+            } else if(a.length > 1) {
+                if(intersection.indexOf(a[0]) >= 0) {
+                    const s = [a[0], a[1]];
+                    a.splice(0, 1);
+                    a.unshift(s);
+                } else {
+                    for(var e = 1; e < a.length; e++) {
+                        if(intersection.indexOf(a[e]) >= 0) {
+                            const s = [a[e - 1], a[e]];
+                            a.splice(0, e + 1);
+                            a.unshift(s);
+                            break;
+                        }
+                    }
+                }
+            } else {
+                b.splice(0, b.length, [b[0]]);
+            }
+            intersection = a.filter(x => b.indexOf(x) >= 0);
+        }
+
+        while(a.length + b.length > 5)
+        {
+            if(b.length > 1) {
+                const s = [b[0], b[1]];
+                b.splice(0, 2);
+                b.unshift(s);
+            } else if(a.length > 1) {
+                const s = [a[0], a[1]];
+                a.splice(0, 2);
+                a.unshift(s);
+            }
+        }
+    }
+
+    function gatherSubspells(src, i)
     {
         if(src[i] == '`')
         {
-            const dd = 0.64;
-            const ddr = Number((dd * Math.sqrt(2) / 2).toFixed(2));
-            const xs = [[dd, -dd, 0, 0], [ddr, -ddr, -ddr, ddr]];
-            const ys = [[0, 0, -dd, dd], [-ddr, ddr, -ddr, ddr]];
-            const as = [[90, -90, 0, 180], [45, -135, -45, 135]];
+            var left = gatherSubspells(src, i + 1);
+            var right = gatherSubspells(src, left[0]);
 
-            var next = cocoToJSON(src, i + 1, !parity, spellStyle, id + 1);
-            var nextId = next[2];
+            preventIntersection(left[1], right[1]);
 
-            var fs = [];
-
-            if(spellStyle[next[1]["what"]] == null 
-            || spellStyle[next[1]["what"]].length <= 0)
-            {
-                fs = [structuredClone(next[1]), structuredClone(next[1]), structuredClone(next[1]), structuredClone(next[1])];
-
-                for(var i = 0; i < 4; i++)
-                {
-                    fs[i]["x"] = xs[Number(parity)][i];
-                    fs[i]["y"] = ys[Number(parity)][i];
-                    fs[i]["angle"] = as[Number(parity)][i];
-                    nextId = giveNewIds(fs[i], nextId);
-                }
-            }
-            else
-            {
-                fs = spellStyle[next[1]["what"]][spellStyle[next[1]["what"]].length - 1];
-                spellStyle[next[1]["what"]].pop();
-            }
-            var next2 = cocoToJSON(src, Number(next[0]), !parity, spellStyle, nextId);
-            nextId = next2[2];
-            var central = next2[1];
-            if(spellStyle[next2[1]["what"]] != null 
-            && spellStyle[next2[1]["what"]].length > 0)
-            {
-                if(spellStyle[next2[1]["what"]][spellStyle[next2[1]["what"]].length - 1].length > 1)
-                {
-                    central = {
-                        "what" : "circle",
-                        "x" : 0,
-                        "y" : 0,
-                        "scale" : 0.3,
-                        "id" : "c" + (nextId++),
-                        "content" : spellStyle[next2[1]["what"]][spellStyle[next2[1]["what"]].length - 1]
-                    };
-                }
-                else
-                {
-                    central = spellStyle[next2[1]["what"]][spellStyle[next2[1]["what"]].length - 1][0];
-                }
-                spellStyle[next2[1]["what"]].pop();
-            }
-
-            return [next2[0], {
-                "what" : "circle",
-                "x" : 0,
-                "y" : 0,
-                "scale" : 0.3,
-                "id" : "c" + id,
-                "content" : [ central, ...fs ]
-            }, nextId]
+            return [right[0], [...left[1], ...right[1]]];
         }
-        else
+
+        return [i + 1, [src[i]]];
+    }
+
+    function harmony(l)
+    {
+        if(l.length <= 1 || l.length > 5){
+            console.log("harmony is useless. l = ", l);
+            return l;
+        }
+        var acc = [];
+        const art = [ 
+            [4,[0,1,2,3], [-1]],
+            [6,[1,2,4,5], [0,3], [-1]],
+            [6,[0,2,4],[1,5],[3],[-1]],
+            [10,[1,4,6,9],[0,3,7],[2,8],[5],[-1]]
+        ];
+        const which = art[l.length - 2];
+        for(var i = 0; i < l.length; i++)
         {
-            return [i + 1, {
-                "what" : symbolToName[src[i]],
+            const where = which[i + 1];
+            for(var j = 0; j < where.length; j++)
+            {
+                var newer = structuredClone(l[i]);
+
+                if(i != l.length - 1)
+                {
+                    const d = 0.65;
+                    const theta = where[j] * 2 * Math.PI / which[0];
+                    newer["x"] = d * Math.cos(theta);
+                    newer["y"] = d * Math.sin(theta);
+                    newer["angle"] = 90 + theta * 180 / Math.PI;
+                }
+                
+                acc.push(newer);
+            }
+        }
+        return acc;
+    }
+
+    function exprToJSON(e)
+    {
+        if((typeof e) == "string") {
+            return {
+                "what" : symbolToName[e],
                 "x" : 0,
                 "y" : 0,
                 "scale" : 1.0,
                 "angle" : 0
-            }, id]
+            };
+        } else {
+            return {
+                "what" : "circle",
+                "x" : 0,
+                "y" : 0,
+                "scale" : 0.3,
+                "angle" : 0,
+                "content" : harmony(e.map(x => exprToJSON(x)))
+            };
         }
+    }
+
+    function cocoToJSON(src, i = 0)
+    {
+        var sub = gatherSubspells(src, i)[1];
+        var e = exprToJSON(sub);
+        giveNewIds(e, 0);
+        e["scale"] = 1;
+        console.log(e);
+        return e;
     }
 
     window.addEventListener('HaskellReady', () => {
@@ -155,32 +221,6 @@
             btn.innerText = 'run';
         }
     });
-
-    function spellStyleOfJSON(i, d, j) {
-        if (j["what"] === "circle") {
-            var finali = i + 1;
-            for(var e of j["content"])
-            {
-                finali = spellStyleOfJSON(finali, d, e);
-            }
-            return finali;
-        }
-
-        if(isPositional[j["what"]])
-        {
-            if (!d[j["what"]]) {
-                d[j["what"]] = [];
-            }
-    
-            while (d[j["what"]].length <= i) {
-                d[j["what"]].push([]);
-            }
-    
-            d[j["what"]][i].push(j);
-        }
-
-        return i;
-    }
 
     function idOfDiff(a, b, parentId = "c0")
     {
@@ -276,16 +316,8 @@
 
     function runOneStep() {
       if (window.processWithHaskell) {
-        var spellStyle = {};
-        spellStyleOfJSON(-1, spellStyle, currentSpell);
-        spellStyle = Object.fromEntries(
-            Object.entries(spellStyle).map(([key, value]) => [
-                key,
-                value.filter(m => m.length > 0)
-            ])
-        );
-
         var s = jsonToCoco(currentSpell);
+        console.log(s);
         const ans = window.processWithHaskell(db + "|" + s).split(',');
 
         var red = ans[0];
@@ -296,7 +328,7 @@
         }
         var type = ans[1];
         console.log(`Red : ${red}, Type : ${type}`);
-        var currentSpell2 = cocoToJSON(red, 0, false, spellStyle)[1];
+        var currentSpell2 = cocoToJSON(red);
         
         currentSpell2["scale"] = currentSpell["scale"];
         var diffId = idOfDiff(currentSpell2, currentSpell);
@@ -329,7 +361,8 @@
 
         try {
             const text = await file.text();
-            currentSpell = JSON.parse(text);
+            // currentSpell = JSON.parse(text);
+            currentSpell = cocoToJSON("`⊩`⊢``⊹⛋⎉");
 
             renderSpell(currentSpell);
 
