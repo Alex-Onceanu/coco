@@ -185,7 +185,7 @@ appsGraph x = (buildG b ef, Map.fromList vf, Map.fromList wf, tif)
                 step off pt (_:todo) = step off pt todo
 
 stableVertexToPath :: Int -> Graph -> Map.Map Int Type -> Map.Map (Int, Int) [Int] -> Map.Map Int [Expr Int]
-stableVertexToPath lx g v w = removeDuplicates $ vertexToPath g v w 
+stableVertexToPath lx g v w = developUntilStable lx $ removeDuplicates $ vertexToPath g v w 
     where
         allPaths :: Set.Set Int -> Graph -> Map.Map (Int, Int) [Int] -> Int -> Int -> [[Int]]
         allPaths _ _ _ src tar | tar == src = [[]]
@@ -200,10 +200,10 @@ stableVertexToPath lx g v w = removeDuplicates $ vertexToPath g v w
 
         vertexToPath :: Graph -> Map.Map Int Type -> Map.Map (Int, Int) [Int] -> Map.Map Int [Expr Int]
         vertexToPath g v w = Map.fromList 
-            $ zip nodes (fmap ((:[]) . Leaf) nodes)
-            -- $ fmap (
-            --     (fmap $ \l -> SubExpr (fmap (Leaf) l)) 
-            --     . (allPaths (Set.singleton 0) g w 0)) nodes
+            $ zip nodes 
+            $ fmap (
+                (fmap $ \l -> SubExpr (fmap (Leaf) l)) 
+                . (allPaths (Set.singleton 0) g w 0)) nodes
             where nodes = fmap fst $ Map.toList v 
 
         developVertexToPath :: Int -> Map.Map Int [Expr Int] -> Map.Map Int [Expr Int]
@@ -261,7 +261,7 @@ fullPath lx g w vp prio0 =
 
         [] -> error "No valid path :("
         ([h]:_) -> Right $ snd h
-        (th:_) -> either Left (Right . snd) $ error $ show th
+        (th:_) -> either Left (Right . snd) $ disambiguate th
     where 
         l = allValidPaths lx g w vp
 
@@ -319,7 +319,7 @@ typeCheck typeFromCharSrc src =
                 (ec, ty) = unzip l'
                 (g, v, w, ti) = appsGraph ty
                 n = length ec
-                vp = withRepr n ty ti $ stableVertexToPath n g v w
+                vp = withRepr n ty ti $ developBasis n $ stableVertexToPath n g v w
 
         -- exprReverse :: Expr Int -> Expr Int
         -- exprReverse (Leaf a) = Leaf a
