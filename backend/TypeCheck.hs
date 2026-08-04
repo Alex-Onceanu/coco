@@ -275,17 +275,19 @@ fullPath lx g w vp prio0 =
         disambiguate ((e1, (h1, d1)) : (e2, (h2, d2)) : t) =
             if e1 /= e2 then Right (e1, (h1, d1))
             else if h1 == h2 || areEquivalent h1 h2 then disambiguate $ (e2, (h2, d2)) : t
-            else Left (h1, h2)
+            else error $ show (h1, h2)
+            -- else Left (h1, h2)
 
         areEquivalent :: [Expr Int] -> [Expr Int] -> Bool
-        areEquivalent [SubExpr l] x = rightAssoc x (SubExpr l)
-        areEquivalent x [SubExpr l] = rightAssoc x (SubExpr l)
+        areEquivalent [SubExpr l] x = associatively x (SubExpr l)
+        areEquivalent x [SubExpr l] = associatively x (SubExpr l)
         areEquivalent _ _ = False
 
-        rightAssoc :: [Expr Int] -> Expr Int -> Bool
-        rightAssoc [l] l' = l == l'
-        rightAssoc ((SubExpr [h]) : t) (SubExpr (he : [te])) = (h == he) && rightAssoc t te
-        rightAssoc _ _ = False
+        associatively :: [Expr Int] -> Expr Int -> Bool
+        associatively l l' | SubExpr l == l' = True
+        associatively [l] l' = l == l'
+        associatively ((SubExpr [h]) : t) (SubExpr (he : te)) = (h == he) && associatively t (SubExpr te)
+        associatively _ _ = False
 
 typeCheck :: ([Char], [String]) -> String -> Maybe (String, String)
 typeCheck typeFromCharSrc src = 

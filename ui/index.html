@@ -17,7 +17,7 @@
     <br>
 
     <svg id="spellSVG" version="1.0" xmlns="http://www.w3.org/2000/svg"
-    width="400.000000pt" height="400.000000pt" viewBox="0 0 100.0 100.0"
+    width="1366pt" height="768pt" viewBox="0 0 100.0 100.0"
     preserveAspectRatio="xMidYMid meet">
     </svg> 
 
@@ -39,8 +39,70 @@
     const jsonInput = document.getElementById("jsonInput");
     const csvInput = document.getElementById("csvInput");
     const radiusRef = 45;
+    const circleCenter = { x : 50, y : 50 };
 
-    // (B⍲⍲∮∮∮∮(⊢⊢)(⊢⊢)(∆∆⊹⊹BBB)(∆∆⊹⊹BBB)(⊢⊢)(⊢⊢))
+    let camera = { x: 0, y: 0, zoom: 1 };
+    let isDragging = false;
+    let lastMouse = { x: 0, y: 0 };
+    let isPendingUpdate = false;
+
+    function updateCamera() {
+        const rect = svgId.getBoundingClientRect();
+        const w = rect.width / camera.zoom;
+        const h = rect.height / camera.zoom;
+        
+        svgId.setAttribute('viewBox', `${camera.x} ${camera.y} ${w} ${h}`);
+        isPendingUpdate = false;
+    }
+
+    function requestRender() {
+        if (!isPendingUpdate) {
+            isPendingUpdate = true;
+            requestAnimationFrame(updateCamera);
+        }
+    }
+    svgId.addEventListener('wheel', (e) => {
+        e.preventDefault();
+        
+        const zoomFactor = e.deltaY < 0 ? 1.1 : 0.9;
+        const newZoom = Math.min(Math.max(camera.zoom * zoomFactor, 0.01), Number.MAX_SAFE_INTEGER);
+        
+        const rect = svgId.getBoundingClientRect();
+        
+        const svgX = camera.x + (e.clientX - rect.left) / camera.zoom;
+        const svgY = camera.y + (e.clientY - rect.top) / camera.zoom;
+        
+        camera.zoom = newZoom;
+        
+        camera.x = svgX - (e.clientX - rect.left) / camera.zoom;
+        camera.y = svgY - (e.clientY - rect.top) / camera.zoom;
+        
+        requestRender();
+    }, { passive: false });
+
+    svgId.addEventListener('mousedown', (e) => {
+        isDragging = true;
+        lastMouse = { x: e.clientX, y: e.clientY }; 
+    });
+
+    window.addEventListener('mousemove', (e) => {
+        if (!isDragging) return;
+
+        const rect = svgId.getBoundingClientRect();
+        const dx = (e.clientX - lastMouse.x);
+        const dy = (e.clientY - lastMouse.y);
+        
+        camera.x -= dx / camera.zoom;
+        camera.y -= dy / camera.zoom;
+        
+        lastMouse = { x: e.clientX, y: e.clientY };
+        
+        requestRender();
+    });
+
+    window.addEventListener('mouseup', () => {
+        isDragging = false;
+    });
 
     function jsonToCoco(curr)
     {
@@ -361,10 +423,11 @@
 
         try {
             const text = await file.text();
-            // currentSpell = JSON.parse(text);
-            currentSpell = cocoToJSON("`⊩`⊢``⊹⛋⎉");
+            currentSpell = JSON.parse(text);
+            // currentSpell = cocoToJSON("`↦`⊩`⊢∱");
 
             renderSpell(currentSpell);
+            requestRender();
 
             jsonReady = true;
             if(csvReady && backendReady) 
@@ -473,16 +536,14 @@
     }
 
     function renderSpell(data, circleId = "c0", isRoot = true)
-    {
-        const off = 50;
-        
+    {   
         let x = data["x"] * radiusRef;
         let y = data["y"] * radiusRef;
 
-        if (isRoot) {
-            x += off;
-            y += off;
-        }
+        // if (isRoot) {
+        //     x += circleCenter.x;
+        //     y += circleCenter.y;
+        // }
         
         const s = data["scale"];
 
