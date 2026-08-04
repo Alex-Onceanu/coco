@@ -185,7 +185,7 @@ appsGraph x = (buildG b ef, Map.fromList vf, Map.fromList wf, tif)
                 step off pt (_:todo) = step off pt todo
 
 stableVertexToPath :: Int -> Graph -> Map.Map Int Type -> Map.Map (Int, Int) [Int] -> Map.Map Int [Expr Int]
-stableVertexToPath lx g v w = developUntilStable lx $ removeDuplicates $ vertexToPath g v w 
+stableVertexToPath lx g v w = removeDuplicates $ vertexToPath g v w 
     where
         allPaths :: Set.Set Int -> Graph -> Map.Map (Int, Int) [Int] -> Int -> Int -> [[Int]]
         allPaths _ _ _ src tar | tar == src = [[]]
@@ -200,10 +200,10 @@ stableVertexToPath lx g v w = developUntilStable lx $ removeDuplicates $ vertexT
 
         vertexToPath :: Graph -> Map.Map Int Type -> Map.Map (Int, Int) [Int] -> Map.Map Int [Expr Int]
         vertexToPath g v w = Map.fromList 
-            $ zip nodes 
-            $ fmap (
-                (fmap $ \l -> SubExpr (fmap (Leaf) l)) 
-                . (allPaths (Set.singleton 0) g w 0)) nodes
+            $ zip nodes (fmap ((:[]) . Leaf) nodes)
+            -- $ fmap (
+            --     (fmap $ \l -> SubExpr (fmap (Leaf) l)) 
+            --     . (allPaths (Set.singleton 0) g w 0)) nodes
             where nodes = fmap fst $ Map.toList v 
 
         developVertexToPath :: Int -> Map.Map Int [Expr Int] -> Map.Map Int [Expr Int]
@@ -261,7 +261,7 @@ fullPath lx g w vp prio0 =
 
         [] -> error "No valid path :("
         ([h]:_) -> Right $ snd h
-        (th:_) -> either Left (Right . snd) $ disambiguate th
+        (th:_) -> either Left (Right . snd) $ error $ show th
     where 
         l = allValidPaths lx g w vp
 
@@ -278,92 +278,14 @@ fullPath lx g w vp prio0 =
             else Left (h1, h2)
 
         areEquivalent :: [Expr Int] -> [Expr Int] -> Bool
-        areEquivalent [SubExpr l] x = rightAssoc (reverse x) (SubExpr l)
-        areEquivalent x [SubExpr l] = rightAssoc (reverse x) (SubExpr l)
+        areEquivalent [SubExpr l] x = rightAssoc x (SubExpr l)
+        areEquivalent x [SubExpr l] = rightAssoc x (SubExpr l)
         areEquivalent _ _ = False
 
         rightAssoc :: [Expr Int] -> Expr Int -> Bool
-        rightAssoc [SubExpr [h1], SubExpr [h2]] (SubExpr [h1', h2']) = h1 == h1' && h2 == h2'
+        rightAssoc [l] l' = l == l'
         rightAssoc ((SubExpr [h]) : t) (SubExpr (he : [te])) = (h == he) && rightAssoc t te
         rightAssoc _ _ = False
-
--- fullPath :: Int -> Graph -> Map.Map (Int, Int) [Int] -> Map.Map Int [Expr Int] -> [[Int]] -> Either ([Expr Int], [Expr Int]) ([Expr Int], Int)
--- fullPath lx g w vp prio0 =
---     case auxPath 0 Set.empty prio0 [] 0 of
---         Left (er1, er2) -> Left (reverse er1, reverse er2)
---         Right (a, b, c) -> error $ show c --Right (reverse a, b)
---     where
---         auxPath :: Int -> Set.Set Int -> [[Int]] -> [Expr Int] -> Int -> Either ([Expr Int], [Expr Int]) ([Expr Int], Int, Int)
---         auxPath err used prio acc src | length used == lx = Right (acc, src, err)
---         auxPath err used prio acc src = leftMost 
---             $ fmap (fmap (\((next, label), err') -> 
---                         auxPath (err + err') 
---                                 (Set.union used $ Set.fromList $ flattenExpr label) 
---                                 (dropll (lengthExpr label) prio)
---                                 (label : acc)
---                                 next)) 
---             $ sortPrio prio
---             $ concat 
---             $ fmap (\(i, ll) -> zip (repeat i) ll) 
---             $ zip (g ! src) 
---             $ fmap legalPaths 
---             $ g ! src
---             where
---                 legalPaths :: Int -> [Expr Int]
---                 legalPaths n = filter (Set.null . Set.intersection used . Set.fromList . flattenExpr) 
---                     $ concat $ fmap (vp Map.!) $ w Map.! (src, n)
-
---         dropll :: Int -> [[Int]] -> [[Int]]
---         dropll n (l:t) | n > length l = dropll (n - length l) t 
---         dropll n p = p
-
---         lengthExpr :: Expr a -> Int
---         lengthExpr (Leaf _) = 1
---         lengthExpr (SubExpr l) = sum $ fmap lengthExpr l
-
---         flattenExpr :: Expr a -> [a]
---         flattenExpr (Leaf x) = [x]
---         flattenExpr (SubExpr l) = concatMap flattenExpr l
-
---         leftMost :: [[Either ([Expr Int], [Expr Int]) ([Expr Int], Int, Int)]] -> Either ([Expr Int], [Expr Int]) ([Expr Int], Int, Int)
---         leftMost [] = Right ([], 0, 0)
---         leftMost (l : t) = case lefts l of
---             [] -> case sortOn (\(_, _, c) -> c) $ filter (not . null . (\(a, _, _) -> a)) $ rights l of 
---                     [] -> leftMost t
---                     [x] -> Right x
---                     t' -> disambiguate t'
---             (h:_) -> Left h
-
---         disambiguate :: [([Expr Int], Int, Int)] -> Either ([Expr Int], [Expr Int]) ([Expr Int], Int, Int)
---         disambiguate [x] = Right x
---         disambiguate ((h1, d1, e1) : (h2, d2, e2) : t) =
---             if e1 /= e2 then Right (h1, d1, e1)
---             else if h1 == h2 || areEquivalent h1 h2 then disambiguate $ (h2,d2,e2) : t
---             -- else error $ "error = " ++ show e1
---             else Left (h1, h2)
-
---         areEquivalent :: [Expr Int] -> [Expr Int] -> Bool
---         areEquivalent [SubExpr l] x = rightAssoc (reverse x) (SubExpr l)
---         areEquivalent x [SubExpr l] = rightAssoc (reverse x) (SubExpr l)
---         areEquivalent _ _ = False
-
---         rightAssoc :: [Expr Int] -> Expr Int -> Bool
---         rightAssoc [SubExpr [h1], SubExpr [h2]] (SubExpr [h1', h2']) = h1 == h1' && h2 == h2'
---         rightAssoc ((SubExpr [h]) : t) (SubExpr (he : [te])) = (h == he) && rightAssoc t te
---         rightAssoc _ _ = False
-
---         -- groups by error nb asc.
---         sortPrio :: [[Int]] -> [(Int, Expr Int)] -> [[((Int, Expr Int), Int)]]
---         sortPrio prio l = groupBy (\x y -> snd x == snd y) $ sortOn snd $ zip l $ fmap (fst . (nbErrs 0 ([]:prio)) . snd) l
-
---         nbErrs :: Int -> [[Int]] -> Expr Int -> (Int, (Int, [[Int]]))
---         nbErrs 0 (_ : h2 : t) e = nbErrs (length h2) (h2:t) e
---         nbErrs off (lp : tp) (Leaf x) = (if x `elem` lp then 0 else 1, (off - 1, lp : tp))
---         nbErrs off prio (SubExpr []) = (0, (off, prio))
---         nbErrs off prio (SubExpr (h:t)) = (n1 + n2, (o2, p2))
---             where
---                 (n1, (o1, p1)) = nbErrs off prio h
---                 (n2, (o2, p2)) = nbErrs o1 p1 (SubExpr t)
 
 typeCheck :: ([Char], [String]) -> String -> Maybe (String, String)
 typeCheck typeFromCharSrc src = 
@@ -397,35 +319,34 @@ typeCheck typeFromCharSrc src =
                 (ec, ty) = unzip l'
                 (g, v, w, ti) = appsGraph ty
                 n = length ec
-                vp = withRepr n ty ti $ developBasis n $ stableVertexToPath n g v w
+                vp = withRepr n ty ti $ stableVertexToPath n g v w
 
         -- exprReverse :: Expr Int -> Expr Int
         -- exprReverse (Leaf a) = Leaf a
         -- exprReverse (SubExpr l) = SubExpr (reverse $ fmap (exprReverse) l)
 
         developBasis :: Int -> Map.Map Int [Expr Int] -> Map.Map Int [Expr Int]
-        developBasis lx vp = Map.mapWithKey developThis vp
+        developBasis lx vp = if vp == vp' then vp else developBasis lx vp'
             where 
-                -- developThis :: Int -> [Expr Int] -> [Expr Int]
-                -- developThis k l = 
-                --     if k > lx then l
-                --     else fmap (\l' -> SubExpr $ filter unique l') 
-                --         $ concatMap (\(SubExpr se) -> 
-                --             fmap (possibleExprs . (mapExpr (\i -> if i == k then Leaf l else Leaf [Leaf i]))) se) l
-
-                cleanTree :: Expr a -> Expr a
-                cleanTree (Leaf a) = Leaf a
-                cleanTree (SubExpr xs) = 
-                    let cleanedChildren = map cleanTree xs
-                        extract (SubExpr inner) = inner
-                        extract leaf = [leaf]
-                    in SubExpr (concatMap extract cleanedChildren)
-
+                vp' = Map.mapWithKey developThis vp
+                
                 developThis :: Int -> [Expr Int] -> [Expr Int]
                 developThis k l = 
                     if k > lx then l
-                    else fmap (\(h:_) -> h) $ group $ sort $ fmap cleanTree
+                    else fmap (\(h:_) -> h) 
+                        $ group $ sort 
+                        $ fmap ((\(SubExpr l') -> SubExpr $ fmap removeSingletons l') . removeDoubleParenthesis) 
                         $ concatMap (possibleExprs . mapExpr (\i -> if i == k then Leaf l else Leaf [Leaf i])) l
+
+                removeSingletons :: Expr Int -> Expr Int
+                removeSingletons (SubExpr [x]) = x
+                removeSingletons (SubExpr l) = SubExpr $ fmap removeSingletons l
+                removeSingletons x = x
+
+                removeDoubleParenthesis :: Expr Int -> Expr Int
+                removeDoubleParenthesis (SubExpr [SubExpr x]) = removeDoubleParenthesis $ SubExpr x
+                removeDoubleParenthesis (SubExpr l) = SubExpr $ fmap removeDoubleParenthesis l
+                removeDoubleParenthesis x = x
 
                 unique :: Expr Int -> Bool
                 unique = (all ((1 ==) . length)) . group . sort . flattenExpr
