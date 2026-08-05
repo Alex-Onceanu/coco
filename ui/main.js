@@ -1,0 +1,588 @@
+
+    var backendReady = false;
+    var jsonReady = false;
+    
+    
+    var currentSpell = null;
+    var nameToSymbol = {};
+    var symbolToName = {};
+    var isPositional = {};
+    var sigils = {};
+    var symbolToDescription = {};    
+
+    var db = ""
+
+    const rows = dbsrc.trim().split('\n').map(row => row.split(','));
+    rows.forEach(i => { sigils[i[0]] = i[7]; });
+    rows.forEach(i => { nameToSymbol[i[0]] = i[1]; });
+    rows.forEach(i => { symbolToName[i[1]] = i[0]; });
+    rows.forEach(i => { symbolToDescription[i[1]] = i[6]; });
+    rows.forEach(i => { db += i[1] + '\n'; });
+    db = db.substring(0, db.length - 1) + '|';
+    rows.forEach(i => { db += i[3] + '\n'; });
+    db = db.substring(0, db.length - 1) + '|';
+    rows.forEach(i => { db += i[4] + '\n'; });
+    db = db.substring(0, db.length - 1) + '|';
+    rows.forEach(i => { db += i[5] + '\n'; });
+    db = db.substring(0, db.length - 1) + '|';
+    rows.forEach(i => { db += i[2] + '\n'; });
+    db = db.substring(0, db.length - 1);
+
+    const svgLink = 'http://www.w3.org/2000/svg'
+    const svgId = document.getElementById("spellSVG");
+    const jsonInput = document.getElementById("jsonInput");
+    const radiusRef = 45;
+    const circleCenter = { x : 50, y : 50 };
+    var maxId = 0;
+
+    let camera = { x: -circleCenter.x, y: -circleCenter.y, zoom: 3 };
+    let isDragging = false;
+    let lastMouse = { x: 0, y: 0 };
+    let isPendingUpdate = false;
+    var hoveredSubspell = null;
+
+    svgId.addEventListener('contextmenu', e => e.preventDefault());
+
+    function updateCamera() {
+        const rect = svgId.getBoundingClientRect();
+        const w = rect.width / camera.zoom;
+        const h = rect.height / camera.zoom;
+        
+        svgId.setAttribute('viewBox', `${camera.x} ${camera.y} ${w} ${h}`);
+        isPendingUpdate = false;
+    }
+
+    function requestRender() {
+        if (!isPendingUpdate) {
+            isPendingUpdate = true;
+            requestAnimationFrame(updateCamera);
+        }
+    }
+    svgId.addEventListener('wheel', (e) => {
+        e.preventDefault();
+        
+        const zoomFactor = e.deltaY < 0 ? 1.1 : 0.9;
+        const newZoom = Math.min(Math.max(camera.zoom * zoomFactor, 0.01), Number.MAX_SAFE_INTEGER);
+        
+        const rect = svgId.getBoundingClientRect();
+        
+        const svgX = camera.x + (e.clientX - rect.left) / camera.zoom;
+        const svgY = camera.y + (e.clientY - rect.top) / camera.zoom;
+        
+        camera.zoom = newZoom;
+        
+        camera.x = svgX - (e.clientX - rect.left) / camera.zoom;
+        camera.y = svgY - (e.clientY - rect.top) / camera.zoom;
+        
+        requestRender();
+    }, { passive: false });
+
+    svgId.addEventListener('mousedown', (e) => {
+        if(event.button === 0 && backendReady && jsonReady && hoveredSigil !== null) return developSigil();
+        if(event.button === 0 && backendReady && jsonReady && hoveredSubspell !== null) return runOneStep();
+        if (event.button !== 2) return;
+        isDragging = true;
+        lastMouse = { x: e.clientX, y: e.clientY }; 
+    });
+
+    window.addEventListener('mousemove', (e) => {
+        hoveredSubspell = event.target.closest('.subspell');
+        hoveredSigil = event.target.closest('.sigil');
+        if (hoveredSubspell) hoveredSubspell = hoveredSubspell.id;
+        if (hoveredSigil) hoveredSigil = hoveredSigil.classList[1];
+        console.log(hoveredSigil);
+        if (!isDragging) return;
+
+        const rect = svgId.getBoundingClientRect();
+        const dx = (e.clientX - lastMouse.x);
+        const dy = (e.clientY - lastMouse.y);
+        
+        camera.x -= dx / camera.zoom;
+        camera.y -= dy / camera.zoom;
+        
+        lastMouse = { x: e.clientX, y: e.clientY };
+        
+        requestRender();
+    });
+
+    window.addEventListener('mouseup', () => {
+        if (event.button !== 2) return;
+        isDragging = false;
+    });
+
+    function jsonToCoco(curr)
+    {
+        const d = curr.x * curr.x + curr.y * curr.y;
+        var ans = "";
+        if(curr["what"] == "circle")
+        {
+            ans = "(";
+            curr["content"].forEach(i => { ans += jsonToCoco(i); });
+            ans += ')';
+        }
+        else
+        {
+            ans = nameToSymbol[curr["what"]];
+        }
+        return d <= 0.001 ? ans : ans + ans;
+    }
+
+    function giveNewIds(who, id)
+    {               
+        var currId = id;
+        if(who["what"] == "circle")
+        {
+            who["id"] = "c" + currId++;
+            for(var c of who["content"])
+            {
+                currId = giveNewIds(c, currId);
+            }
+        }
+        return currId;
+    }
+
+    function gatherSubspells(src, i)
+    {
+        if(src[i] == '`')
+        {
+            var left = gatherSubspells(src, i + 1);
+            var right = gatherSubspells(src, left[0]);
+            if(right[1].length == 1) right[1] = right[1][0];
+
+            return [right[0], [left[1], ...right[1]]];
+        }
+
+        return [i + 1, src[i]];
+    }
+
+    function harmony(l)
+    {
+        if(l.length <= 1) return l;
+        
+        var acc = [];
+        const art = [ 
+            [4,[0,1,2,3], [-1]],
+            [6,[1,2,4,5], [0,3], [-1]],
+            [6,[0,2,4],[1,5],[3],[-1]],
+            [10,[1,4,6,9],[0,3,7],[2,8],[5],[-1]]
+        ];
+        const dr = 0.75;
+        var d = dr;
+        const artNb = art.length + 1;
+        const nbEx = l.length - artNb;
+        for(i = 0; i < l.length - artNb; i += 2)
+        {
+            for(var j = 0; j < l.length - i; j++)
+            {
+                var newer = structuredClone(l[i]);
+                const theta = (j + (i % nbEx) / Math.max(1, nbEx)) * 2 * Math.PI / (l.length - i);
+                newer["x"] = d * Math.cos(theta);
+                newer["y"] = d * Math.sin(theta);
+                newer["angle"] = 90 + theta * 180 / Math.PI;
+                newer["scale"] = newer["scale"] * d / dr;
+                acc.push(newer);
+            }
+            d *= 0.6;
+        }
+        const start = Math.max(l.length - artNb, 0);
+        const which = art[l.length - start - 2];
+        for(var i = 0; i < l.length - start; i++)
+        {
+            const where = which[i + 1];
+            for(var j = 0; j < where.length; j++)
+            {
+                var newer = structuredClone(l[i + start]);
+                newer["scale"] = newer["scale"] * d / dr;
+
+                if(i != l.length - start - 1)
+                {
+                    const theta = where[j] * 2 * Math.PI / which[0];
+                    newer["x"] = d * Math.cos(theta);
+                    newer["y"] = d * Math.sin(theta);
+                    newer["angle"] = 90 + theta * 180 / Math.PI;
+                }
+                
+                acc.push(newer);
+            }
+        }
+        return acc;
+    }
+
+    function exprToJSON(e)
+    {
+        if((typeof e) == "string") {
+            return {
+                "what" : symbolToName[e],
+                "x" : 0,
+                "y" : 0,
+                "scale" : 1.0,
+                "angle" : 0
+            };
+        } else {
+            return {
+                "what" : "circle",
+                "x" : 0,
+                "y" : 0,
+                "scale" : 0.3,
+                "angle" : 0,
+                "content" : harmony(e.map(x => exprToJSON(x)))
+            };
+        }
+    }
+
+    function cocoToJSON(src, i = 0)
+    {
+        var sub = gatherSubspells(src, i)[1];
+        var e = exprToJSON(sub);
+        return e;
+    }
+
+    window.addEventListener('HaskellReady', () => backendReady = true);
+
+    function idOfDiff(a, b, parentId = "c0")
+    {
+        if(a["what"] == b["what"]
+            && a["x"] == b["x"]
+            && a["y"] == b["y"]
+            && a["scale"] == b["scale"])
+        {
+            if(a["what"] == "circle")
+            {
+                var id = a["id"];
+                var na = structuredClone(a["content"]) || [];
+                var nb = structuredClone(b["content"]) || [];
+
+                if(na.length != nb.length) return id;
+
+                var unmatchedA = [];
+                var unmatchedB = [...nb];
+
+                for (var i = 0; i < na.length; i++)
+                {
+                    var itemA = na[i];
+                    var foundMatch = false;
+
+                    for (var j = 0; j < unmatchedB.length; j++)
+                    {
+                        var itemB = unmatchedB[j];
+                        
+                        if (idOfDiff(itemA, itemB, id) === null)
+                        {
+                            unmatchedB.splice(j, 1);
+                            foundMatch = true;
+                            break;
+                        }
+                    }
+
+                    if (!foundMatch)
+                    {
+                        unmatchedA.push(itemA);
+                    }
+                }
+
+                if (unmatchedA.length === 0)
+                {
+                    return null;    
+                }
+                else if (unmatchedA.length === 1 && unmatchedB.length === 1)
+                {
+                    return idOfDiff(unmatchedA[0], unmatchedB[0], id);
+                }
+
+                return id;
+            }
+            else
+            {
+                return null;
+            }
+        }
+        else
+        {
+            return parentId;
+        }
+    }
+
+    function findCircleOfId(spell, id)
+    {
+        if(spell["what"] != "circle") return null;
+        if(spell["id"] == id) return spell;
+        var out = null;
+        spell["content"].forEach(g => {
+            var next = findCircleOfId(g, id);
+            if(next != null) out = next;
+        });
+        return out;
+    }
+
+    function getParentId(spell, id, parent="c0")
+    {
+        if(spell["what"] != "circle") return null;
+        for(var g of spell["content"])
+        {
+            if(g["what"] == "circle" && g["id"] == id) {
+                return spell["id"];
+            }
+        }
+        for(var g of spell["content"])
+        {
+            var next = getParentId(g, id, spell["id"]);
+            if(next != null) return next;
+        }
+        return null;
+    }
+
+    function replaceStar(inwhat, by)
+    {
+        if(inwhat.indexOf("*") < 0) {
+            return inwhat + " applied to " + by;
+        }
+        return inwhat.replace("*", by);
+    }
+
+    function read(src, i = 0, acc = "*", isLeft = false)
+    {
+        if(src[i] == '`')
+        {
+            var left = read(src, i + 1, "*", true);
+            var right = read(src, left[0], left[1], false);
+
+            return [right[0], replaceStar(acc, right[1])];
+        }
+
+        return [i + 1, replaceStar(acc, isLeft ? symbolToDescription[src[i]] : symbolToName[src[i]])];
+    }
+
+    function replaceById(spell, id, by)
+    {
+        if(spell["what"] != "circle") return null;
+        for(var i = 0; i < spell["content"].length; i++)
+        {
+            var g = spell["content"][i];
+            if(g["what"] == "circle" && g["id"] == "c" + id) {
+                by["x"] = g["x"];
+                by["y"] = g["y"];
+                by["scale"] = g["scale"];
+                by["angle"] = g["angle"];
+                spell["content"][i] = by;
+                return;
+            }
+            replaceById(g, id, by);
+        }
+    }
+
+    function developSigil()
+    {
+        console.log(hoveredSigil, hoveredSubspell);
+        // TODO :
+        // récupérer dans la db le coco associé à ce sigil s'il y en a 1
+        // puis replace(findOfId(hoveredSubsp), cocoToJSON(developments[hoveredSigil]))
+        // le pb c que haskell filtre les [] pour les developments, suffit d'enlever (filter (not . null))
+        // avec un peu de chance ça cassera pas le foldr replace, à tester !
+    }
+
+    function runOneStep()
+    {
+        if (window.processWithHaskell)
+        {
+            backendReady = false;
+            var old = structuredClone(findCircleOfId(currentSpell, hoveredSubspell));
+            const oldid = old["id"];
+            maxId = giveNewIds(old, maxId);
+            old["id"] = oldid;
+            var s = jsonToCoco(old);
+            // console.log(s);
+            const ans = window.processWithHaskell(db + "|" + s).split(',');
+
+            var red = ans[0];
+            if(red == "Type error :(")
+            {
+                alert("Type error :(");
+                return;
+            }
+            var type = ans[1];
+            console.log(`Red : ${red}, Type : ${type}`);
+            document.getElementById("description").innerText = read(red)[1];
+            var currentSpell2 = null;
+            var subsp = cocoToJSON(red);
+            maxId = giveNewIds(subsp, maxId);
+            subsp["id"] = oldid;
+
+            if(hoveredSubspell == "c0")
+            {
+                currentSpell2 = subsp;
+            }
+            else
+            {
+                currentSpell2 = structuredClone(currentSpell);
+                replaceById(currentSpell2, Number(old["id"].substr(1)), subsp);
+                console.log(structuredClone(currentSpell2), currentSpell2, subsp, Number(old["id"].substr(1)));
+            }
+            
+            var diffId = idOfDiff(currentSpell, currentSpell2);
+            console.log(diffId);
+            currentSpell2["scale"] = currentSpell["scale"];
+            if(diffId == null) { backendReady = true; return; }
+            currentSpell = currentSpell2;
+
+            const diffG = document.getElementById(diffId);
+            var oldScale = diffG.style.scale;
+            diffG.style.scale = 0;
+            svgId.addEventListener(
+            "transitionend",
+                () => {
+                    diffG.remove();
+                    var cc = findCircleOfId(currentSpell, diffId);
+                    var parent = getParentId(currentSpell, diffId);
+                    console.log(cc, parent);
+                    renderSpell(cc, parent, diffId == "c0");
+                    setTimeout(() => backendReady = true, 331);
+
+                    // document.querySelectorAll("svg g").forEach(g => g.remove());
+                    // document.querySelectorAll("svg circle").forEach(g => g.remove());
+                    // svgId.style.transform = "scale(1)";
+                }, { once: true });
+        }
+        else
+        {
+            console.error("Coco backend failed to load.");
+        }
+    }
+
+    jsonInput.addEventListener("change", async (event) => {
+        const file = event.target.files[0];
+        if (!file) return;
+
+        try {
+            const text = await file.text();
+            currentSpell = JSON.parse(text);
+            currentSpell = cocoToJSON("```B∆⊢⍲");
+            // currentSpell = cocoToJSON("`⨲`⊩`⊹`⊢`♢`∆`⍲⎉");
+            maxId = giveNewIds(currentSpell, 0);
+
+            renderSpell(currentSpell);
+            requestRender();
+
+            jsonReady = true;
+        } catch (err) {
+            alert("Invalid JSON file.");
+            console.error(err);
+        }
+
+        jsonInput.value = "";
+    })
+
+    function newCircle(x, y, s, id, parentTarget)
+    {
+        const parentG = document.createElementNS(svgLink, 'g');
+        parentG.id = id;
+        
+        parentG.setAttribute('style', 'transition: scale 330ms cubic-bezier(0.23, 0, 0.23, 1);')
+        parentG.style.translate = `${x}px ${y}px`;
+        parentG.style.scale = 0;
+        parentG.classList.add('subspell');
+
+        const circle = document.createElementNS(svgLink, 'circle');
+        circle.setAttribute('cx', 0);
+        circle.setAttribute('cy', 0);
+        circle.setAttribute('r', radiusRef);
+        circle.setAttribute('stroke', 'white');
+        circle.setAttribute('fill', 'transparent');
+        circle.setAttribute('stroke-width', '1');
+        circle.classList.add('circle');
+        
+        parentG.appendChild(circle);
+
+        if (typeof parentTarget === 'string') {
+            document.getElementById(parentTarget).appendChild(parentG);
+        } else {
+            parentTarget.appendChild(parentG);
+        }
+
+        parentG.getBoundingClientRect();
+        parentG.style.scale = s;
+    }
+
+    // function newSigil(which, x, y, s, angle, parentTarget)
+    // {
+    //     const path = document.createElementNS(svgLink, 'path');
+    //     path.setAttribute('d', sigils[which]);
+    //     path.setAttribute('fill', 'white');
+    //     path.classList.add('sigil');
+        
+    //     const parentElement = (typeof parentTarget === 'string') ? document.getElementById(parentTarget) : parentTarget;
+        
+    //     parentElement.appendChild(path);
+        
+    //     const bbox = path.getBBox();
+    //     const centerX = bbox.x + bbox.width / 2;
+    //     const centerY = bbox.y + bbox.height / 2;
+        
+    //     path.setAttribute('transform', `
+    //         translate(${x}, ${y}) 
+    //         rotate(${angle}) 
+    //         scale(${s / 100}, ${-s / 100})
+    //         translate(${-centerX}, ${-centerY})
+    //     `);
+    // }
+
+    function newSigil(which, x, y, s, angle, parentTarget)
+    {
+        const group = document.createElementNS(svgLink, 'g');
+        group.classList.add('sigil', which);
+        
+        const path = document.createElementNS(svgLink, 'path');
+        path.setAttribute('d', sigils[which]);
+        path.setAttribute('fill', 'white');
+        
+        group.appendChild(path);
+        
+        const parentElement = (typeof parentTarget === 'string') ? document.getElementById(parentTarget) : parentTarget;
+        parentElement.appendChild(group);
+        
+        const bbox = path.getBBox();
+        
+        const hitBox = document.createElementNS(svgLink, 'rect');
+        hitBox.setAttribute('x', bbox.x);
+        hitBox.setAttribute('y', bbox.y);
+        hitBox.setAttribute('width', bbox.width);
+        hitBox.setAttribute('height', bbox.height);
+        
+        hitBox.style.fill = 'none';
+        hitBox.style.pointerEvents = 'all';
+        
+        group.insertBefore(hitBox, path);
+        
+        const centerX = bbox.x + bbox.width / 2;
+        const centerY = bbox.y + bbox.height / 2;
+        
+        group.setAttribute('transform', `
+            translate(${x}, ${y}) 
+            rotate(${angle}) 
+            scale(${s / 100}, ${-s / 100})
+            translate(${-centerX}, ${-centerY})
+        `);
+    }
+
+    function renderSpell(data, circleId = "c0", isRoot = true)
+    {   
+        let x = data["x"] * radiusRef;
+        let y = data["y"] * radiusRef;
+        
+        const s = data["scale"];
+
+        if(data["what"] === "circle")
+        {
+            const parent = isRoot ? svgId : circleId;
+            newCircle(x, y, s, data["id"], parent);
+            
+            for(let sigil in data["content"])
+            {
+                renderSpell(data["content"][sigil], data["id"], false);
+            }
+        }
+        else
+        {
+            const parent = isRoot ? svgId : circleId;
+            newSigil(data["what"], x, y, s, data["angle"], parent);
+        }
+    }

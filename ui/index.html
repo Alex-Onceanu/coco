@@ -6,21 +6,25 @@
     <title>The witch hat IDE</title>
     <script defer src="../backend/bckw_interpreter.jsexe/all.js"></script>
     <style>
-        .sigil {
+        .sigil path {
             fill: #000000;
-            transition: fill 330ms cubic-bezier(0.23, 0, 0.23, 1);
+            transition: fill 200ms ease;
+        }
+
+        .sigil:hover path {
+            fill: #22ff33;
         }
 
         .circle {
             stroke: #000000;
-            transition: stroke 330ms cubic-bezier(0.23, 0, 0.23, 1);
+            transition: stroke 200ms cubic-bezier(0.23, 0, 0.23, 1);
         }
 
-        .subspell:hover:not(:has(.subspell:hover)) .circle {
+        .subspell:hover:not(:has(.subspell:hover, .sigil:hover)) .circle {
             stroke: #2233ff;
         }
 
-        .subspell:hover:not(:has(.subspell:hover)) .sigil {
+        .subspell:hover:not(:has(.subspell:hover, .sigil:hover)) .sigil path {
             fill: #2233ff;
         }
     </style>
