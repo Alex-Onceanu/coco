@@ -51,13 +51,13 @@ interpret inpp =
     whenFires = Data.Map.fromList $ zip symbolsList $ fmap read $ lines steps 
 
     inputMap :: [(Char, String)]
-    inputMap = zip symbolsList $ filter (not . null) $ lines develops
+    inputMap = zip symbolsList $ lines develops
 
     developments :: [(String, String)]
     developments = fmap (\(a, b) -> ([a], b)) inputMap
 
     factorizations :: [(String, String)]
-    factorizations = zip (fmap (:[]) symbolsList) $ filter (not . null) $ lines factors
+    factorizations = zip (fmap (:[]) symbolsList) $ lines factors
 
     ntimes :: Int -> (a -> a) -> a -> a
     ntimes n f x = if n <= 0 then x else f (ntimes (n - 1) f x)

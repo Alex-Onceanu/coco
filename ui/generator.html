@@ -1,0 +1,550 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Advanced Feature Template Generator</title>
+<style>
+body {
+    font-family: sans-serif;
+    padding: 20px;
+    max-width: 1400px;
+    margin: auto;
+}
+
+canvas {
+    border: 1px solid #ccc;
+    max-width: 100%;
+    height: auto;
+}
+
+pre {
+    background: #1e1e1e;
+    color: #00ff00;
+    padding: 15px;
+    border-radius: 4px;
+    overflow-x: auto;
+    font-size: 13px;
+    white-space: pre-wrap;
+}
+
+.info {
+    background: #f4f4f4;
+    padding: 12px;
+    border-radius: 6px;
+    margin: 10px 0;
+    line-height: 1.5;
+}
+
+.image-row {
+    display: flex;
+    gap: 10px;
+    align-items: center;
+    margin: 8px 0;
+}
+
+.image-row input[type="text"] {
+    padding: 8px;
+    width: 220px;
+}
+
+.image-row img {
+    width: 100px;
+    height: 70px;
+    object-fit: contain;
+    border: 1px solid #ccc;
+}
+
+input[type="text"] {
+    box-sizing: border-box;
+}
+
+button {
+    padding: 9px 16px;
+    cursor: pointer;
+    margin: 5px 5px 5px 0;
+}
+
+button:disabled {
+    cursor: not-allowed;
+    opacity: 0.5;
+}
+
+.controls {
+    margin-top: 15px;
+    display: flex;
+    gap: 8px;
+    align-items: center;
+    flex-wrap: wrap;
+}
+
+.controls input {
+    padding: 9px;
+    width: 240px;
+}
+
+#status {
+    margin: 10px 0;
+    font-weight: bold;
+}
+</style>
+
+<script async src="https://docs.opencv.org/4.x/opencv.js" onload="onOpenCvReady()"></script>
+</head>
+<body>
+
+<h2>Advanced Feature Template Generator</h2>
+
+<div class="info">
+    Upload multiple images, give each image a name, and generate
+    normalized templates featuring <strong>26 Invariant Parameters</strong> (Hu Moments, Geometric Ratios, and Fourier Descriptors).
+</div>
+
+<input type="file" id="fileInput" accept="image/*" multiple disabled>
+
+<div id="imageList"></div>
+
+<div class="controls">
+    <input type="text" id="renameAllInput" placeholder="Name for all images">
+    <button id="renameAllButton" disabled>Rename All</button>
+    <button id="generateButton" disabled>Generate Templates</button>
+    <button id="copyButton" disabled>Copy Output</button>
+</div>
+
+<p id="status">Loading OpenCV.js WebAssembly...</p>
+
+<h3>Generated Templates</h3>
+<pre id="output">Upload images to generate templates.</pre>
+
+<h3>Processing Diagnostics</h3>
+<pre id="diagnostics">No images processed yet.</pre>
+
+<script>
+const MIN_COMPONENT_AREA = 120;
+const ADAPTIVE_BLOCK_SIZE = 11;
+const ADAPTIVE_C = 2;
+const MORPH_KERNEL_SIZE = 3;
+const NUM_FEATURES = 26;
+
+let selectedFiles = [];
+
+const fileInput = document.getElementById("fileInput");
+const imageList = document.getElementById("imageList");
+const renameAllInput = document.getElementById("renameAllInput");
+const renameAllButton = document.getElementById("renameAllButton");
+const generateButton = document.getElementById("generateButton");
+const copyButton = document.getElementById("copyButton");
+
+/*
+ * ---------------------------------------------------------
+ * OpenCV initialization
+ * ---------------------------------------------------------
+ */
+function onOpenCvReady() {
+    document.getElementById("status").innerText = "OpenCV.js Ready! Select your images.";
+    fileInput.disabled = false;
+}
+
+/*
+ * ---------------------------------------------------------
+ * File selection & UI Render
+ * ---------------------------------------------------------
+ */
+fileInput.addEventListener("change", event => {
+    selectedFiles = Array.from(event.target.files);
+    renderImageList();
+    
+    const hasFiles = selectedFiles.length > 0;
+    renameAllButton.disabled = !hasFiles;
+    generateButton.disabled = !hasFiles;
+    copyButton.disabled = true;
+
+    document.getElementById("output").textContent = "Ready to generate.";
+    document.getElementById("diagnostics").textContent = "No images processed yet.";
+});
+
+function renderImageList() {
+    imageList.innerHTML = "";
+    selectedFiles.forEach((file, index) => {
+        const row = document.createElement("div");
+        row.className = "image-row";
+        
+        const img = document.createElement("img");
+        img.src = URL.createObjectURL(file);
+        img.onload = () => URL.revokeObjectURL(img.src);
+        
+        const nameInput = document.createElement("input");
+        nameInput.type = "text";
+        nameInput.placeholder = "Enter name";
+        nameInput.value = file.name.replace(/\.[^/.]+$/, "");
+        nameInput.dataset.index = index;
+        
+        row.appendChild(img);
+        row.appendChild(nameInput);
+        imageList.appendChild(row);
+    });
+}
+
+renameAllButton.addEventListener("click", () => {
+    const newName = renameAllInput.value.trim();
+    if (!newName) {
+        document.getElementById("status").innerText = "Please enter a name first.";
+        return;
+    }
+    const nameInputs = imageList.querySelectorAll('input[type="text"]');
+    nameInputs.forEach(input => input.value = newName);
+    document.getElementById("status").innerText = `All ${nameInputs.length} images renamed to "${newName}".`;
+});
+
+/*
+ * ---------------------------------------------------------
+ * Mathematical & Feature Extraction Helpers
+ * ---------------------------------------------------------
+ */
+function signedLog(value) {
+    if (!Number.isFinite(value) || value === 0) return 0;
+    return -Math.sign(value) * Math.log10(Math.abs(value));
+}
+
+function resampleContour(contourMat, numPoints) {
+    const points = [];
+    for (let i = 0; i < contourMat.rows; i++) {
+        points.push({ x: contourMat.data32S[i * 2], y: contourMat.data32S[i * 2 + 1] });
+    }
+    if (points.length === 0) return Array(numPoints).fill({ x: 0, y: 0 });
+
+    let totalLength = 0;
+    const lengths = [0];
+    for (let i = 0; i < points.length; i++) {
+        let p1 = points[i];
+        let p2 = points[(i + 1) % points.length];
+        let dist = Math.hypot(p1.x - p2.x, p1.y - p2.y);
+        totalLength += dist;
+        lengths.push(totalLength);
+    }
+
+    if (totalLength === 0) return points;
+
+    const step = totalLength / numPoints;
+    const resampled = [];
+    let ptr = 0;
+
+    for (let i = 0; i < numPoints; i++) {
+        let targetLen = i * step;
+        while (ptr < points.length && lengths[ptr + 1] <= targetLen && ptr < lengths.length - 2) {
+            ptr++;
+        }
+        let p1 = points[ptr];
+        let p2 = points[(ptr + 1) % points.length];
+        let segLen = lengths[ptr + 1] - lengths[ptr];
+        let t = segLen === 0 ? 0 : (targetLen - lengths[ptr]) / segLen;
+        resampled.push({
+            x: p1.x + t * (p2.x - p1.x),
+            y: p1.y + t * (p2.y - p1.y)
+        });
+    }
+    return resampled;
+}
+
+function extractFourierDescriptors(contourMat, numCoeffs) {
+    const resampled = resampleContour(contourMat, 64);
+    const numPoints = resampled.length;
+
+    let cx = 0, cy = 0;
+    for (let p of resampled) { cx += p.x; cy += p.y; }
+    cx /= numPoints; cy /= numPoints;
+    for (let p of resampled) { p.x -= cx; p.y -= cy; }
+
+    const descriptors = [];
+    for (let k = 1; k <= numCoeffs + 1; k++) {
+        let sumRe = 0;
+        let sumIm = 0;
+        for (let n = 0; n < numPoints; n++) {
+            const angle = -2 * Math.PI * k * n / numPoints;
+            sumRe += resampled[n].x * Math.cos(angle) - resampled[n].y * Math.sin(angle);
+            sumIm += resampled[n].x * Math.sin(angle) + resampled[n].y * Math.cos(angle);
+        }
+        descriptors.push(Math.sqrt(sumRe * sumRe + sumIm * sumIm));
+    }
+
+    const f1 = descriptors[0];
+    const normalized = [];
+    for (let i = 1; i <= numCoeffs; i++) {
+        normalized.push(f1 > 1e-6 ? descriptors[i] / f1 : 0);
+    }
+    return normalized;
+}
+
+/*
+ * ---------------------------------------------------------
+ * Compute all 26 Features
+ * ---------------------------------------------------------
+ */
+function calculateFeaturesFromMask(mask) {
+    let moments = null, hu = null;
+    let contours = new cv.MatVector(), hierarchy = new cv.Mat();
+    let features = [];
+
+    try {
+        // 1. Hu Moments (7 Parameters)
+        moments = cv.moments(mask, true);
+        hu = new cv.Mat();
+        cv.HuMoments(moments, hu);
+
+        for (let i = 0; i < 7; i++) {
+            features.push(signedLog(hu.data64F[i]));
+        }
+
+        // 2. Locate boundaries for geometric & fourier analysis
+        cv.findContours(mask, contours, hierarchy, cv.RETR_EXTERNAL, cv.CHAIN_APPROX_SIMPLE);
+
+        if (contours.size() === 0) {
+            return features.concat(new Array(NUM_FEATURES - 7).fill(0));
+        }
+
+        let bestContour = contours.get(0);
+        let bestArea = cv.contourArea(bestContour);
+        for (let i = 1; i < contours.size(); i++) {
+            const contour = contours.get(i);
+            const area = cv.contourArea(contour);
+            if (area > bestArea) {
+                bestArea = area;
+                bestContour = contour;
+            }
+        }
+
+        // 3. Geometric Invariants (4 Parameters)
+        const perimeter = cv.arcLength(bestContour, true);
+        const hull = new cv.Mat();
+        cv.convexHull(bestContour, hull, false, true);
+        const hullArea = cv.contourArea(hull);
+        const hullPerimeter = cv.arcLength(hull, true);
+
+        const rect = cv.minAreaRect(bestContour);
+        const maxDim = Math.max(rect.size.width, rect.size.height);
+        const minDim = Math.min(rect.size.width, rect.size.height);
+
+        const aspect = maxDim / (minDim + 1e-5);
+        const circularity = (perimeter > 0) ? (4 * Math.PI * bestArea) / (perimeter * perimeter) : 0;
+        const solidity = (hullArea > 0) ? bestArea / hullArea : 0;
+        const convexity = (perimeter > 0) ? hullPerimeter / perimeter : 0;
+
+        features.push(aspect, circularity, solidity, convexity);
+
+        // 4. Fourier Descriptors (15 Parameters)
+        const fd = extractFourierDescriptors(bestContour, 15);
+        features = features.concat(fd);
+
+        hull.delete();
+        return features;
+
+    } finally {
+        if (hu) hu.delete();
+        contours.delete();
+        hierarchy.delete();
+    }
+}
+
+/*
+ * ---------------------------------------------------------
+ * Image preprocessing & Components
+ * ---------------------------------------------------------
+ */
+function preprocessImage(gray) {
+    const blurred = new cv.Mat();
+    const thresholded = new cv.Mat();
+    let kernelMat = null;
+
+    try {
+        cv.GaussianBlur(gray, blurred, new cv.Size(3, 3), 0, 0, cv.BORDER_DEFAULT);
+        cv.adaptiveThreshold(blurred, thresholded, 255, cv.ADAPTIVE_THRESH_GAUSSIAN_C, cv.THRESH_BINARY_INV, ADAPTIVE_BLOCK_SIZE, ADAPTIVE_C);
+        kernelMat = cv.Mat.ones(MORPH_KERNEL_SIZE, MORPH_KERNEL_SIZE, cv.CV_8U);
+        cv.morphologyEx(thresholded, thresholded, cv.MORPH_CLOSE, kernelMat);
+        cv.morphologyEx(thresholded, thresholded, cv.MORPH_CLOSE, kernelMat);
+        return thresholded.clone();
+    } finally {
+        if (kernelMat) kernelMat.delete();
+        blurred.delete();
+        thresholded.delete();
+    }
+}
+
+function extractComponents(binary) {
+    const labels = new cv.Mat(), stats = new cv.Mat(), centroids = new cv.Mat();
+    const components = [];
+    try {
+        const numberOfLabels = cv.connectedComponentsWithStats(binary, labels, stats, centroids, 8, cv.CV_32S);
+        for (let label = 1; label < numberOfLabels; label++) {
+            const area = stats.data32S[label * 5 + 4];
+            if (area < MIN_COMPONENT_AREA) continue;
+
+            components.push({
+                label,
+                x: stats.data32S[label * 5 + 0],
+                y: stats.data32S[label * 5 + 1],
+                width: stats.data32S[label * 5 + 2],
+                height: stats.data32S[label * 5 + 3],
+                area,
+                centerX: centroids.data64F[label * 2],
+                centerY: centroids.data64F[label * 2 + 1]
+            });
+        }
+        return { labels, components };
+    } catch (error) {
+        labels.delete();
+        stats.delete();
+        centroids.delete();
+        throw error;
+    }
+}
+
+function createComponentMask(labels, component) {
+    const mask = cv.Mat.zeros(labels.rows, labels.cols, cv.CV_8UC1);
+    for (let y = component.y; y < component.y + component.height; y++) {
+        for (let x = component.x; x < component.x + component.width; x++) {
+            if (labels.intAt(y, x) === component.label) {
+                mask.ucharPtr(y, x)[0] = 255;
+            }
+        }
+    }
+    return mask;
+}
+
+function processImage(file) {
+    return new Promise((resolve, reject) => {
+        const image = new Image();
+        image.onload = () => {
+            let src = null, gray = null, binary = null, componentData = null, mask = null;
+            try {
+                src = cv.imread(image);
+                gray = new cv.Mat();
+                cv.cvtColor(src, gray, cv.COLOR_RGBA2GRAY);
+                binary = preprocessImage(gray);
+                componentData = extractComponents(binary);
+
+                const components = componentData.components;
+                if (components.length === 0) {
+                    throw new Error("No connected component was detected.");
+                }
+
+                // Select largest component
+                let largest = components[0];
+                for (const component of components) {
+                    if (component.area > largest.area) largest = component;
+                }
+
+                mask = createComponentMask(componentData.labels, largest);
+                const features = calculateFeaturesFromMask(mask);
+
+                resolve({
+                    features,
+                    componentCount: components.length,
+                    selectedComponent: largest
+                });
+
+            } catch (error) {
+                reject(error);
+            } finally {
+                if (mask) mask.delete();
+                if (componentData && componentData.labels) componentData.labels.delete();
+                if (binary) binary.delete();
+                if (gray) gray.delete();
+                if (src) src.delete();
+                URL.revokeObjectURL(image.src);
+            }
+        };
+
+        image.onerror = () => {
+            reject(new Error("Could not load image."));
+            URL.revokeObjectURL(image.src);
+        };
+        image.src = URL.createObjectURL(file);
+    });
+}
+
+function escapeJavaScriptString(value) {
+    return value.replace(/\\/g, "\\\\").replace(/"/g, '\\"');
+}
+
+function formatFeatureArray(features) {
+    return "[\n    " + features.map(v => v.toFixed(8)).join(", ") + "\n  ]";
+}
+
+/*
+ * ---------------------------------------------------------
+ * Generate templates
+ * ---------------------------------------------------------
+ */
+async function generateTemplates() {
+    if (selectedFiles.length === 0) return;
+
+    generateButton.disabled = true;
+    renameAllButton.disabled = true;
+    copyButton.disabled = true;
+
+    const nameInputs = Array.from(imageList.querySelectorAll('input[type="text"]'));
+    const results = [];
+    const diagnostics = [];
+
+    document.getElementById("status").innerText = "Processing images...";
+
+    for (let i = 0; i < selectedFiles.length; i++) {
+        const file = selectedFiles[i];
+        let name = nameInputs[i].value.trim();
+        
+        if (!name) name = file.name.replace(/\.[^/.]+$/, "");
+        name = escapeJavaScriptString(name);
+
+        try {
+            document.getElementById("status").innerText = `Processing ${i + 1} of ${selectedFiles.length}: ${name}`;
+            const result = await processImage(file);
+            results.push({ name, features: result.features });
+            
+            // Format for diagnostics view
+            const feat = result.features;
+            diagnostics.push(
+                `${name}\n` +
+                `Components detected: ${result.componentCount}\n` +
+                `Selected area: ${result.selectedComponent.area}\n` +
+                `Features (26):\n` +
+                `  - Hu Moments:   [${feat.slice(0,7).map(v => v.toFixed(3)).join(', ')}]\n` +
+                `  - Geometric:    [${feat.slice(7,11).map(v => v.toFixed(3)).join(', ')}]\n` +
+                `  - Fourier (15): [${feat.slice(11).map(v => v.toFixed(3)).join(', ')}]`
+            );
+
+        } catch (error) {
+            diagnostics.push(`${name}\nERROR: ${error.message}`);
+        }
+    }
+
+    const output = results.map(item => 
+        `  { name: "${item.name}", features: ${formatFeatureArray(item.features)} },`
+    ).join("\n");
+
+    // Wrap in standard array export block
+    const finalOutputText = `${output}\n`;
+
+    document.getElementById("output").textContent = results.length > 0 ? finalOutputText : "No templates were generated.";
+    document.getElementById("diagnostics").textContent = diagnostics.join("\n\n------------------------------\n\n");
+    document.getElementById("status").innerText = `Generated ${results.length} template(s).`;
+
+    generateButton.disabled = false;
+    renameAllButton.disabled = false;
+    copyButton.disabled = results.length === 0;
+}
+
+generateButton.addEventListener("click", generateTemplates);
+
+copyButton.addEventListener("click", async () => {
+    const output = document.getElementById("output").textContent;
+    try {
+        await navigator.clipboard.writeText(output);
+        document.getElementById("status").innerText = "Output copied to clipboard.";
+    } catch (error) {
+        document.getElementById("status").innerText = "Could not copy automatically. Select the output manually.";
+    }
+});
+</script>
+
+</body>
+</html>
