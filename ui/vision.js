@@ -1,3 +1,5 @@
+const mirrored = [["broiement", "reconstruction"]]
+
 // Total 26 features: 7 Hu, 4 Geometric, 15 Fourier Descriptors
 const NUM_FEATURES = 26; 
 const FEATURE_INDICES = Array.from({ length: NUM_FEATURES }, (_, i) => i);
@@ -457,8 +459,13 @@ function postProcessSubJson(list) {
         }
     }
 
+    var nbL = 0;
     for (let i = 0; i < list.length; i++) {
         const item = list[i];
+        if(item.what === "L") {
+            nbL++;
+            continue;
+        }
         if(item.what === "ligne") {
             const positioned = list.filter(obj => obj?.x != null);
             const sorted = positioned.toSorted((a, b) => distanceSquared(a, item) - distanceSquared(b, item));
@@ -480,7 +487,6 @@ function postProcessSubJson(list) {
         } else if(item.what === "goutte") {
             for(var j = i + 1; j < list.length; j++) {
                 if(list[j].what == "goutte") {
-                    // Fix: The previous structure {position:[...]} was breaking the `distanceSquared` which requires .x and .y
                     var middle = { x: 0.5 * (item.x + list[j].x), y: 0.5 * (item.y + list[j].y) };
                     const positioned = list.filter(obj => obj?.x != null && obj?.y != null);
                     const sorted = positioned.toSorted((a, b) => distanceSquared(a, middle) - distanceSquared(b, middle));
@@ -491,7 +497,6 @@ function postProcessSubJson(list) {
             }
             for(var j = i + 1; j < list.length; j++) {
                 if(list[j].what == "diamant" && Math.sqrt(distanceSquared(list[i], list[j])) < 275) {
-                    // Fix: The previous structure {position:[...]} was breaking the `distanceSquared` which requires .x and .y
                     var middle = { x: 0.5 * (item.x + list[j].x), y: 0.5 * (item.y + list[j].y) };
                     const positioned = list.filter(obj => obj?.x != null && obj?.y != null);
                     const sorted = positioned.toSorted((a, b) => distanceSquared(a, middle) - distanceSquared(b, middle));
@@ -511,6 +516,75 @@ function postProcessSubJson(list) {
                 list[i].content = postProcessSubJson(list[i].content);
             }
         }
+    }
+
+    var alreadyDone = [];
+
+    for (var i = 0; i < list.length; i++) {
+        if (alreadyDone.includes(list[i].what)) {
+            continue;
+        }
+    
+        for (var j = 0; j < mirrored.length; j++) {
+            if (list[i].what === mirrored[j][0]) {
+    
+                var totalCos = 0;
+                var totalSin = 0;
+                var nbSeen = 0;
+    
+                for (var k = 0; k < list.length; k++) {
+                    if (list[k].what === list[i].what) {
+    
+                        var radialAngle =
+                            Math.atan2(list[k].y, list[k].x) * 180 / Math.PI;
+    
+                        var rot = list[k].angle + radialAngle - 90;
+                        rot = ((rot + 180) % 360) - 180;
+    
+                        var radians = rot * Math.PI / 180;
+                        totalCos += Math.cos(radians);
+                        totalSin += Math.sin(radians);
+    
+                        nbSeen++;
+                    }
+                }
+    
+                if (nbSeen > 0) {
+                    var avgRot =
+                        Math.atan2(totalSin, totalCos) * 180 / Math.PI;
+    
+                    if (Math.abs(avgRot) >= 90) {
+                        for (var k = 0; k < list.length; k++) {
+                            if (list[k].what === mirrored[j][0]) {
+                                list[k].what = mirrored[j][1];
+                            }
+                        }
+                    }
+                }
+    
+                alreadyDone.push(list[i].what);
+                break;
+            }
+        }
+    }
+
+    if(nbL === 12) {
+        var lpp = [];
+        var acc = 0;
+        var psx = 0;
+        var psy = 0;
+
+        for(var i of list) {
+            if(i.what !== "L") {
+                lpp.push(i);
+            } else {
+                acc += i.accuracy;
+                psx += i.x;
+                psy += i.y;
+            }
+        }
+        lpp.push({ what: "agrandissement", accuracy: acc / 12, "angle" : 0, x:psx/12,y: psy/12, scale:1 })
+        return lpp;
     }
 
     return list;

@@ -5,7 +5,7 @@ module Main where
 import GHC.JS.Foreign.Callback (syncCallback1', Callback)
 import GHC.JS.Prim (JSVal, fromJSString, toJSString)
 
-import Data.List (find, stripPrefix)
+import Data.List (find, stripPrefix, isPrefixOf)
 import Data.Maybe (fromJust)
 import qualified Data.Map
 import TypeCheck (typeCheck)
@@ -40,9 +40,30 @@ interpret :: String -> String
 interpret inpp =
   case typeCheck (symbolsList, lines types) expr of
   Nothing -> "Type error :("
-  Just x -> interpretCocoOnce (fromJust $ find (/= '`') $ fst x) (fst x) ++ "," ++ (snd x)
+  Just x -> interpretCocoOnce (firstToFire $ fst x) (fst x) ++ "," ++ (snd x)
   where
     symbols:develops:factors:steps:types:expr:_ = splitOnChar '|' inpp
+
+    findSub :: ([a] -> Bool) -> [a] -> Maybe [a]
+    findSub _ [] = Nothing
+    findSub f (h:t) = if f (h:t) then Just (h:t) else findSub f t
+
+    firstToFire :: String -> Int
+    firstToFire s = case findSub (\l' -> any (flip isPrefixOf l') arities) s of
+      Nothing -> error $ show $ (arities, s)
+      Just s' -> error $ show $ whenFires Data.Map.! (fromJust $ find (/= '`') s')
+
+    arities :: [String]
+    arities = fmap (\((a, b), c) -> (take (arity c) $ repeat '`') ++ [a]) 
+      $ filter (\((a, b), _) -> [a] /= b) $ zip inputMap (lines types)
+      where
+        arity :: String -> Int
+        arity ('A' : t) = 1 + (arity $ skip t)
+        arity _ = 0
+
+        skip :: String -> String
+        skip ('A' : t) = skip $ skip t
+        skip (_ : t) = t
 
     symbolsList :: [Char]
     symbolsList = fmap (\(h:_) -> h) $ lines symbols
@@ -111,11 +132,11 @@ interpret inpp =
     showBCKW (Symbol c) = [c]
     showBCKW (Node (l, r)) = "`" ++ showBCKW l ++ showBCKW r
 
-    interpretCocoOnce :: Char -> String -> String
+    interpretCocoOnce :: Int -> String -> String
     interpretCocoOnce leftmost = factorize . showBCKW . (interpretBCKWNTimes leftmost) . readBCKW . cocoToBCKW
 
-    interpretBCKWNTimes :: Char -> AST -> AST
-    interpretBCKWNTimes leftmost = ntimes (whenFires Data.Map.! leftmost) interpretBCKWOnce
+    interpretBCKWNTimes :: Int -> AST -> AST
+    interpretBCKWNTimes leftmost = ntimes leftmost interpretBCKWOnce
 
     factorize :: String -> String
     factorize = (flip $ foldr (uncurry replace)) factorizations
@@ -142,6 +163,4 @@ main = do
 
   notifyReady
   putStrLn "Coco backend initialized."
-
--- main = putStrLn $ interpret "⍲\n∱\n∮\n⎒\n⛋\n⊢\nꔹ\n⌑\n↦\n⊩\n♢\n⎉\nᨓ\n⊹\n⨲\n∆\nI\nS\nU\nW\nB\nC\nK|\n|\n|0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n2\n6\n3\n1\n1\n1\n1|E\nE\nE\nE\nE\nAEE\nT\nAaR\nAEE\nAEE\nAaAEE\nE\nAEAOP\nAEAEE\nAOa\nAEE\nAaa\nAAaAbcAAabAac\nAAabb\nAAaAabAab\nAAbcAAabAac\nAAaAbcAbAac\nAaAba|(⊢⊢⊢⊢↦↦↦⊩⊩⍲)"
 

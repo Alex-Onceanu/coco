@@ -260,7 +260,8 @@ fullPath lx g w vp prio0 =
         $ Set.toList 
         $ Set.fromList l of
 
-        [] -> error "No valid path :("
+        [] -> Left ([], [], 0)
+        -- [] -> error "No valid path :("
         -- l -> error $ show l
         ([(_,(a, b))]:_) -> Right (a, b)
         (th:_) -> either Left (Right . snd) $ disambiguate th
@@ -278,8 +279,9 @@ fullPath lx g w vp prio0 =
             if e1 /= e2 then Right (e1, (h1, d1))
             else if h1 == h2 || areEquivalent h1 h2 || concatMap flattenExpr h1 == concatMap flattenExpr h2 then disambiguate $ (e2, (h2, d2)) : t
             -- else error $ show (h1, h2)
-            else Left (h1, h2, e1)
-            -- else Right (e1, (h1, d1))
+            -- else Left (h1, h2, e1)
+            else if length h1 < length h2 then Right (e2, (h2, d2)) 
+            else Right (e1, (h1, d1))
 
         areEquivalent :: [Expr Int] -> [Expr Int] -> Bool
         areEquivalent [SubExpr l] x = associatively x (SubExpr l)
@@ -303,10 +305,11 @@ typeCheck typeFromCharSrc src =
         typeCheckExpr (Leaf c) = Just (Leaf c, typeFromChar Map.! c)
         typeCheckExpr (SubExpr l) =
             case fullPath n g w vp prio of 
-                Left (h1, h2, er) -> error $ "Ambiguity between " 
-                    ++ (exprToBinaryTree $ exprReverse $ mapExpr (\i -> ec !! (i - 1)) $ SubExpr h1) 
-                    ++ " and " ++ (exprToBinaryTree $ exprReverse $ mapExpr (\i -> ec !! (i - 1)) $ SubExpr h2)
-                    ++ " (both have error " ++ show er ++ ")"
+                Left _ -> Nothing
+                -- Left (h1, h2, er) -> error $ "Ambiguity between " 
+                --     ++ (exprToBinaryTree $ exprReverse $ mapExpr (\i -> ec !! (i - 1)) $ SubExpr h1) 
+                --     ++ " and " ++ (exprToBinaryTree $ exprReverse $ mapExpr (\i -> ec !! (i - 1)) $ SubExpr h2)
+                --     ++ " (both have error " ++ show er ++ ")"
                 Right (order, dst) -> 
                     if any isNothing next || null order then Nothing
                     else if not $ Map.member dst v then error ("Didnt find dst = " ++ show dst ++ " in v = " ++ show v)

@@ -243,7 +243,7 @@ var backendReady = false;
                     newer["x"] = d * Math.cos(theta);
                     newer["y"] = d * Math.sin(theta);
                     newer["angle"] = 90 + theta * 180 / Math.PI;
-                }
+                } else newer["scale"] *= 2.0;
                 
                 acc.push(newer);
             }
