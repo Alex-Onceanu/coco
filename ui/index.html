@@ -2,26 +2,18 @@
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>The witch hat IDE</title>
     <script src="https://cdn.jsdelivr.net/npm/eruda"></script>
     <script>eruda.init();</script>
-    <script defer src="../backend/bckw_interpreter.jsexe/all.js"></script>
     <script async src="https://docs.opencv.org/4.x/opencv.js" onload="onOpenCvReady()"></script>
+    <script defer src="../backend/bckw_interpreter.jsexe/all.js"></script>
     <style>
-        body {
-            margin: 0;
-            overflow: hidden;
-            background-color: white;
+        /* --- New rules to prevent default mobile scrolling/zooming over the canvas --- */
+        #spellSVG {
+            touch-action: none; 
             user-select: none;
             -webkit-user-select: none;
-        }
-
-        #spellSVG {
-            touch-action: none; /* Disables default browser pan/zoom on touch */
-            width: 100vw;
-            height: 85vh;
-            display: block;
         }
 
         .sigil path {
@@ -47,7 +39,7 @@
         }
     </style>
 </head>
-<body>
+<body style="background-color: white;">
     <button id="modify" onclick="modifyModeClicked()">Modify mode : OFF</button>
     <input type="file" id="fileInput" accept="image/*" disabled>
     <p id="description"></p>
