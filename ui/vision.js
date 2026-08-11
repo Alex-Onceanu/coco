@@ -303,6 +303,8 @@ function extractComponents(binary) {
     }
 }
 
+
+
 function createComponentMask(labels, component) {
     const mask = cv.Mat.zeros(labels.rows, labels.cols, cv.CV_8UC1);
     for (let y = component.y; y < component.y + component.height; y++) {
@@ -691,15 +693,47 @@ document.getElementById("fileInput").addEventListener("change", event => {
     const file = event.target.files[0];
     if (!file) return;
 
-    const image = new Image();
-    image.onload = () => {
-        processImage(image);
-        URL.revokeObjectURL(image.src);
+    const rawImage = new Image();
+    rawImage.onload = () => {
+        const MAX_WIDTH = 1280;
+        const MAX_HEIGHT = 1280;
+
+        let width = rawImage.width;
+        let height = rawImage.height;
+
+        if (width > height) {
+            if (width > MAX_WIDTH) {
+                height = Math.round((height * MAX_WIDTH) / width);
+                width = MAX_WIDTH;
+            }
+        } else {
+            if (height > MAX_HEIGHT) {
+                width = Math.round((width * MAX_HEIGHT) / height);
+                height = MAX_HEIGHT;
+            }
+        }
+
+        const canvas = document.createElement("canvas");
+        canvas.width = width;
+        canvas.height = height;
+
+        const ctx = canvas.getContext("2d");
+        ctx.drawImage(rawImage, 0, 0, width, height);
+
+        URL.revokeObjectURL(rawImage.src);
+
+        const resizedImage = new Image();
+        resizedImage.onload = () => {
+            processImage(resizedImage);
+        };
+        resizedImage.src = canvas.toDataURL("image/jpeg", 0.85);
     };
-    image.onerror = () => {
+
+    rawImage.onerror = () => {
         alert("Could not load image.");
     };
-    image.src = URL.createObjectURL(file);
+
+    rawImage.src = URL.createObjectURL(file);
 });
 
 function processImage(image) {
