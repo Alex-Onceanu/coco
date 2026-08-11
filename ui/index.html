@@ -2,11 +2,26 @@
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
     <title>The witch hat IDE</title>
     <script defer src="../backend/bckw_interpreter.jsexe/all.js"></script>
     <script async src="https://docs.opencv.org/4.x/opencv.js" onload="onOpenCvReady()"></script>
     <style>
+        body {
+            margin: 0;
+            overflow: hidden;
+            background-color: white;
+            user-select: none;
+            -webkit-user-select: none;
+        }
+
+        #spellSVG {
+            touch-action: none; /* Disables default browser pan/zoom on touch */
+            width: 100vw;
+            height: 85vh;
+            display: block;
+        }
+
         .sigil path {
             fill: #000000;
             transition: fill 200ms ease;
@@ -30,10 +45,8 @@
         }
     </style>
 </head>
-<body style="background-color: white;">
+<body>
     <button id="modify" onclick="modifyModeClicked()">Modify mode : OFF</button>
-    <!-- <label for="jsonInput" style="color: black;">JSON --- </label>
-    <input type="file" id="jsonInput" accept=".json"> -->
     <input type="file" id="fileInput" accept="image/*" disabled>
     <p id="description"></p>
     <br>

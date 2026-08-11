@@ -50,8 +50,8 @@ interpret inpp =
 
     firstToFire :: String -> Int
     firstToFire s = case findSub (\l' -> any (flip isPrefixOf l') arities) s of
-      Nothing -> error $ show $ (arities, s)
-      Just s' -> error $ show $ whenFires Data.Map.! (fromJust $ find (/= '`') s')
+      Nothing -> 1
+      Just s' -> whenFires Data.Map.! (fromJust $ find (/= '`') s')
 
     arities :: [String]
     arities = fmap (\((a, b), c) -> (take (arity c) $ repeat '`') ++ [a]) 
