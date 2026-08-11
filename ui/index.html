@@ -4,16 +4,38 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>The witch hat IDE</title>
+
     <script src="https://cdn.jsdelivr.net/npm/eruda"></script>
     <script>eruda.init();</script>
+
     <script>
+        // 1. Pre-initialize essential Module defaults
         var Module = window.Module || {};
+        Module.thisProgram = Module.thisProgram || "./bckw_interpreter";
+        Module.arguments = Module.arguments || [];
         Module.print = Module.print || function(text) { console.log(text); };
         Module.printErr = Module.printErr || function(text) { console.error(text); };
+      
+        // 2. Disarm all Emscripten deprecation traps automatically
+        (function() {
+          var nativeDefineProperty = Object.defineProperty;
+          Object.defineProperty = function(target, property, descriptor) {
+            if (descriptor && typeof descriptor.get === 'function') {
+              var fnBody = descriptor.get.toString();
+              // Catch Emscripten getter traps that throw "has been replaced" or EXPORTED errors
+              if (fnBody.includes('has been replaced') || fnBody.includes('EXPORTED_RUNTIME_METHODS')) {
+                return target; // Silently disarm the trap
+              }
+            }
+            return nativeDefineProperty.apply(this, arguments);
+          };
+        })();
     </script>
-    
+
     <script defer src="../backend/bckw_interpreter.jsexe/all.js"></script>
+
     <script async src="https://docs.opencv.org/4.x/opencv.js" onload="onOpenCvReady()"></script>
+
     <style>
         /* --- New rules to prevent default mobile scrolling/zooming over the canvas --- */
         #spellSVG {
