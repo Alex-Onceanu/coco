@@ -6,8 +6,14 @@
     <title>The witch hat IDE</title>
     <script src="https://cdn.jsdelivr.net/npm/eruda"></script>
     <script>eruda.init();</script>
-    <script async src="https://docs.opencv.org/4.x/opencv.js" onload="onOpenCvReady()"></script>
+    <script>
+        var Module = window.Module || {};
+        Module.print = Module.print || function(text) { console.log(text); };
+        Module.printErr = Module.printErr || function(text) { console.error(text); };
+    </script>
+    
     <script defer src="../backend/bckw_interpreter.jsexe/all.js"></script>
+    <script async src="https://docs.opencv.org/4.x/opencv.js" onload="onOpenCvReady()"></script>
     <style>
         /* --- New rules to prevent default mobile scrolling/zooming over the canvas --- */
         #spellSVG {
