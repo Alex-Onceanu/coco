@@ -695,8 +695,8 @@ document.getElementById("fileInput").addEventListener("change", event => {
 
     const rawImage = new Image();
     rawImage.onload = () => {
-        const MAX_WIDTH = 1280;
-        const MAX_HEIGHT = 1280;
+        const MAX_WIDTH = 512;
+        const MAX_HEIGHT = 512;
 
         let width = rawImage.width;
         let height = rawImage.height;
