@@ -7,8 +7,8 @@ const MIRROR_INVARIANT = false;
 
 const K = 5;
 const MIN_COMPONENT_AREA = 120;
-const ADAPTIVE_BLOCK_SIZE = 21;
-const ADAPTIVE_C = 4;
+const ADAPTIVE_BLOCK_SIZE = 13;
+const ADAPTIVE_C = 3;
 const MORPH_KERNEL_SIZE = 3;
 const MAX_RECOGNITION_DISTANCE = 5.0; 
 
