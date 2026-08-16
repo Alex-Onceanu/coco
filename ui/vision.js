@@ -411,12 +411,8 @@ function postProcessSubJson(list2) {
         } else if(item.what === "air") {
             const positioned = list.filter(obj => obj?.x != null && obj?.y != null);
             const sorted = positioned.toSorted((a, b) => distanceSquared(a, item) - distanceSquared(b, item));
-            var j = 1;
-            while(sorted[j].what === "ligne") {
-                j++;
-            }
             sorted.push(item);
-            list = sorted.slice(j);
+            list = sorted.slice(7);
         } else if(item.what === "presque_terre") {
             const positioned = list.filter(obj => obj?.x != null && obj?.y != null);
             const sorted = positioned.toSorted((a, b) => distanceSquared(a, item) - distanceSquared(b, item));
