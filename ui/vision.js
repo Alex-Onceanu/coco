@@ -1,4 +1,4 @@
-const mirrored = [["broiement", "reconstruction"]]
+const mirrored = [["broiement", "reconstruction"], ["agrandissement", "retrecissement"]]
 
 // Total 26 features: 7 Hu, 4 Geometric, 15 Fourier Descriptors
 const NUM_FEATURES = 26; 
@@ -402,46 +402,7 @@ function postProcessSubJson(list) {
             list.push(...postProcessSubJson(ll));
         }
 
-        if (item.what === "fluide") {
-            const positioned = list.filter(obj => obj?.x != null && obj?.y != null);
-            const sorted = positioned.toSorted((a, b) => distanceSquared(a, item) - distanceSquared(b, item));
-            
-            if (sorted[1]?.what === "goutte" && sorted[2]?.what === "goutte") {
-                item.what = "eau";
-                sorted.push(item);
-                
-                return postProcessSubJson(sorted.slice(3));
-            } else if(sorted.length >= 7) {
-                var nbLines = 0;
-                var nbDots = 0;
-                for(var j = 1; j <= 6; j++) {
-                    if(sorted[j].what == "ligne") nbLines++;
-                    else if(sorted[j].what == "point") nbDots++;
-                }
-                if(nbLines >= 3) {
-                    item.what = "vent";
-                    sorted.push(item);
-                    return postProcessSubJson(sorted.slice(7));
-                }
-                if(nbDots >= 3) {
-                    item.what = "air";
-                    sorted.push(item);
-                    return postProcessSubJson(sorted.slice(7));
-                }
-            }
-        } else if(item.what === "parenthese") {
-            const positioned = list.filter(obj => obj?.x != null && obj?.y != null);
-            const sorted = positioned.toSorted((a, b) => distanceSquared(a, item) - distanceSquared(b, item));
-            
-            if (sorted[1]?.what === "colonne" || sorted[1]?.what === "broiement") {
-                sorted[1].what = "dispersion";
-                return postProcessSubJson(sorted.slice(1));
-            } else if(sorted[1]?.what === "ligne" && sorted[2]?.what === "ligne") {
-                sorted[2].what = "dispersion";
-                sorted.push(sorted[2]);
-                return postProcessSubJson(sorted.slice(3));
-            }
-        } else if(item.what === "presque_terre") {
+        if(item.what === "presque_terre") {
             const positioned = list.filter(obj => obj?.x != null && obj?.y != null);
             const sorted = positioned.toSorted((a, b) => distanceSquared(a, item) - distanceSquared(b, item));
             if(sorted[1]?.what === "point" && sorted[2]?.what === "point") {
@@ -464,8 +425,12 @@ function postProcessSubJson(list) {
     var nbL = 0;
     for (let i = 0; i < list.length; i++) {
         const item = list[i];
-        if(item.what === "L") {
+        if(item.what === "agrandissement") {
             nbL++;
+            continue;
+        }
+        if(item.what === "retrecissement") {
+            nbL--;
             continue;
         }
         if(item.what === "ligne") {
@@ -485,27 +450,6 @@ function postProcessSubJson(list) {
                 item.what = "cible";
                 sorted.push(item);
                 return postProcessSubJson(sorted.slice(4));
-            }
-        } else if(item.what === "goutte") {
-            for(var j = i + 1; j < list.length; j++) {
-                if(list[j].what == "goutte") {
-                    var middle = { x: 0.5 * (item.x + list[j].x), y: 0.5 * (item.y + list[j].y) };
-                    const positioned = list.filter(obj => obj?.x != null && obj?.y != null);
-                    const sorted = positioned.toSorted((a, b) => distanceSquared(a, middle) - distanceSquared(b, middle));
-                    sorted[0].what = "eau";
-                    sorted.push(sorted[0]);
-                    return postProcessSubJson(sorted.slice(3));
-                }
-            }
-            for(var j = i + 1; j < list.length; j++) {
-                if(list[j].what == "diamant" && Math.sqrt(distanceSquared(list[i], list[j])) < 275) {
-                    var middle = { x: 0.5 * (item.x + list[j].x), y: 0.5 * (item.y + list[j].y) };
-                    const positioned = list.filter(obj => obj?.x != null && obj?.y != null);
-                    const sorted = positioned.toSorted((a, b) => distanceSquared(a, middle) - distanceSquared(b, middle));
-                    sorted[0].what = "eau";
-                    sorted.push(sorted[0]);
-                    return postProcessSubJson(sorted.slice(3));
-                }
             }
         }
     }
@@ -570,14 +514,14 @@ function postProcessSubJson(list) {
         }
     }
 
-    if(nbL === 12) {
+    if(nbL >= 3) {
         var lpp = [];
         var acc = 0;
         var psx = 0;
         var psy = 0;
 
         for(var i of list) {
-            if(i.what !== "L") {
+            if(i.what !== "agrandissement") {
                 lpp.push(i);
             } else {
                 acc += i.accuracy;
@@ -586,6 +530,25 @@ function postProcessSubJson(list) {
             }
         }
         lpp.push({ what: "agrandissement", accuracy: acc / 12, "angle" : 0, x:psx/12,y: psy/12, scale:1 })
+        return lpp;
+    }
+
+    if(nbL <= -3) {
+        var lpp = [];
+        var acc = 0;
+        var psx = 0;
+        var psy = 0;
+
+        for(var i of list) {
+            if(i.what !== "retrecissement") {
+                lpp.push(i);
+            } else {
+                acc += i.accuracy;
+                psx += i.x;
+                psy += i.y;
+            }
+        }
+        lpp.push({ what: "retrecissement", accuracy: acc / 12, "angle" : 0, x:psx/12,y: psy/12, scale:1 })
         return lpp;
     }
 

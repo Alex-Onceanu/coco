@@ -13,12 +13,12 @@ var backendReady = false;
     var db = ""
 
     const rows = dbsrc.trim().split('\n').map(row => row.split(','));
-    rows.forEach(i => { sigils[i[0]] = i[7]; });
+    rows.forEach(i => { sigils[i[0]] = i[8]; });
     rows.forEach(i => { nameToSymbol[i[0]] = i[1]; });
     rows.forEach(i => { nameToDevelop[i[0]] = i[3]; });
     rows.forEach(i => { nameToFactorize[i[0]] = i[4]; });
     rows.forEach(i => { symbolToName[i[1]] = i[0]; });
-    rows.forEach(i => { symbolToDescription[i[1]] = i[6]; });
+    rows.forEach(i => { symbolToDescription[i[1]] = i[7]; });
     rows.forEach(i => { db += i[1] + '\n'; });
     db = db.substring(0, db.length - 1) + '|';
     rows.forEach(i => { db += i[3] + '\n'; });
@@ -98,9 +98,9 @@ var backendReady = false;
             let targetNode = findNodeById(currentSpell, hoveredSigilNodeId);
             if (!targetNode) return;
             
-            const action = prompt(`Modify symbol '${targetNode.what}'.\nType new symbol name (e.g., 'water') or type 'DELETE' to remove it:`, targetNode.what);
+            const action = prompt(`Modification du symbole '${targetNode.what}' :\nEntre le nom du nouveau symbole (ex : \"eau\") ici : `, targetNode.what);
             
-            if (action === "DELETE") {
+            if (action === "SUPPR" || action === "suppr") {
                 deleteNodeById(currentSpell, hoveredSigilNodeId);
                 fullReRender();
             } else if (action && action !== targetNode.what) {
@@ -108,7 +108,7 @@ var backendReady = false;
                     targetNode.what = action;
                     fullReRender();
                 } else {
-                    alert("Unknown symbol: " + action);
+                    alert("C quoi ce symbole frr : " + action);
                 }
             }
             return;
@@ -531,17 +531,50 @@ var backendReady = false;
         return inwhat.replace("*", by);
     }
 
+    function findAccuracyOfSymbol(spell, symbolName) {
+        if (!spell) return null;
+        
+        // Si on trouve le symbole, on retourne son accuracy
+        if (spell.what === symbolName && spell.accuracy !== undefined) {
+            return spell.accuracy;
+        }
+        
+        // Si c'est un cercle, on cherche récursivement dans son contenu
+        if (spell.what === "circle" && spell.content) {
+            for (let i = 0; i < spell.content.length; i++) {
+                let acc = findAccuracyOfSymbol(spell.content[i], symbolName);
+                if (acc !== null) return acc;
+            }
+        }
+        return null;
+    }
+
     function read(src, i = 0, acc = "*", isLeft = false)
     {
         if(src[i] == '`')
         {
             var left = read(src, i + 1, "*", true);
             var right = read(src, left[0], left[1], false);
-
+    
             return [right[0], replaceStar(acc, right[1])];
         }
-
-        return [i + 1, replaceStar(acc, isLeft ? symbolToDescription[src[i]] : symbolToName[src[i]])];
+    
+        let symName = symbolToName[src[i]];
+        let phrasePart = symbolToDescription[src[i]];
+        
+        // On récupère l'accuracy depuis l'arbre JSON d'origine
+        let accuracy = findAccuracyOfSymbol(currentSpell, symName);
+        
+        let htmlBlock = phrasePart;
+        if (accuracy !== null && accuracy !== undefined) {
+            // Création d'un bloc inline-flex pour afficher l'accuracy en petit en dessous
+            htmlBlock = `<span style="display: inline-flex; flex-direction: column; align-items: center; vertical-align: bottom; margin: 0 4px;">
+                <span>${phrasePart}</span>
+                <span style="font-size: 0.65em; color: #888; margin-top: -2px;">${accuracy}</span>
+            </span>`;
+        }
+    
+        return [i + 1, replaceStar(acc, htmlBlock)];
     }
 
     function replaceById(spell, id, by)
@@ -657,7 +690,7 @@ var backendReady = false;
             }
             var type = ans[1];
             console.log(`Red : ${red}, Type : ${type}`);
-            document.getElementById("description").innerText = read(red)[1];
+            document.getElementById("description").innerHTML = read(red)[1];
             var currentSpell2 = null;
             var subsp = cocoToJSON(red);
             maxId = giveNewIds(subsp, maxId);
@@ -697,16 +730,65 @@ var backendReady = false;
         }
     }
 
+    
+    function calculateSpellInk(node, accumulatedScale = 1) {
+        let ink = 0;
+        
+        // On multiplie la scale accumulée par la scale du nœud courant (transmission d'enfant en enfant)
+        let currentScale = accumulatedScale * node["scale"];
+    
+        if (node["what"] === "circle") {
+            // 1. Calcul de l'encre pour le cercle lui-même
+            let circleGroup = document.getElementById(node["id"]);
+            if (circleGroup) {
+                // Un cercle a un rayon défini par radiusRef (45).
+                // Circonférence d'un cercle = 2 * PI * Rayon
+                ink += 2 * Math.PI * radiusRef * currentScale;
+            }
+            
+            // 2. On parcourt les éléments contenus dans le cercle
+            if (node["content"]) {
+                for (let child of node["content"]) {
+                    // Appel récursif en passant la nouvelle échelle courante
+                    ink += calculateSpellInk(child, currentScale);
+                }
+            }
+        } else {
+            // C'est un sigil (symbole)
+            let sigilGroup = document.getElementById(node["id"]);
+            if (sigilGroup) {
+                let path = sigilGroup.querySelector("path");
+                
+                // On vérifie que le SVG a bien généré le path et on utilise la fonction interne SVG
+                if (path && typeof path.getTotalLength === "function") {
+                    // getTotalLength() renvoie la taille du tracé de base.
+                    // Dans ta fonction 'newSigil', tu divises l'échelle du sigil par 100 : scale(${s / 100}).
+                    // L'échelle visuelle finale de ce path est donc :
+                    let actualVisualScale = currentScale / 100;
+                    
+                    // On ajoute la longueur du tracé multipliée par son échelle absolue
+                    ink += path.getTotalLength() * actualVisualScale;
+                }
+            }
+        }
+        
+        return ink;
+    }
+
     function firstSpell(cs) {
         cs["scale"] = 1;
         console.log(JSON.stringify(cs));
         currentSpell = cs;
         maxId = giveNewIds(currentSpell, 0);
-
+    
         renderSpell(currentSpell);
         requestRender();
-
+    
         jsonReady = true;
+    
+        inkUsed = calculateSpellInk(currentSpell, 1);
+        
+        document.getElementById("encre").innerText = "Encre utilisée : " + inkUsed.toFixed(2);
     }
 
     function newCircle(x, y, s, id, parentTarget)
