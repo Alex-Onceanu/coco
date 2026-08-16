@@ -391,7 +391,8 @@ function distanceSquared(a, b) {
     return dx * dx + dy * dy;
 }
 
-function postProcessSubJson(list) {
+function postProcessSubJson(list2) {
+    var list = list2;
     for (let i = 0; i < list.length; i++) {
         const item = list[i];
 
@@ -402,7 +403,21 @@ function postProcessSubJson(list) {
             list.push(...postProcessSubJson(ll));
         }
 
-        if(item.what === "presque_terre") {
+        if(item.what === "eau") {
+            const positioned = list.filter(obj => obj?.x != null && obj?.y != null);
+            const sorted = positioned.toSorted((a, b) => distanceSquared(a, item) - distanceSquared(b, item));
+            sorted.push(item);
+            list = sorted.slice(3);
+        } else if(item.what === "air") {
+            const positioned = list.filter(obj => obj?.x != null && obj?.y != null);
+            const sorted = positioned.toSorted((a, b) => distanceSquared(a, item) - distanceSquared(b, item));
+            var j = 1;
+            while(sorted[j].what === "ligne") {
+                j++;
+            }
+            sorted.push(item);
+            list = sorted.slice(j);
+        } else if(item.what === "presque_terre") {
             const positioned = list.filter(obj => obj?.x != null && obj?.y != null);
             const sorted = positioned.toSorted((a, b) => distanceSquared(a, item) - distanceSquared(b, item));
             if(sorted[1]?.what === "point" && sorted[2]?.what === "point") {
@@ -456,6 +471,7 @@ function postProcessSubJson(list) {
 
     for (let i = 0; i < list.length; i++) {
         if(list[i].what === "circle") {
+            list[i].content *= 0.5;
             if(list[i]["content"] == null) {
                 list[i].content = []
             } else {

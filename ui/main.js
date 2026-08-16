@@ -788,7 +788,7 @@ var backendReady = false;
     
         inkUsed = calculateSpellInk(currentSpell, 1);
         
-        document.getElementById("encre").innerText = "Encre utilisée : " + inkUsed.toFixed(2);
+        document.getElementById("encre").innerText = "Encre utilisée : " + (inkUsed / 120).toFixed(2);
     }
 
     function newCircle(x, y, s, id, parentTarget)
