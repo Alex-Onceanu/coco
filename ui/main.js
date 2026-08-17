@@ -372,6 +372,11 @@ var backendReady = false;
                 newer["angle"] = 90 + theta * 180 / Math.PI;
                 newer["scale"] = newer["scale"] * d / dr;
                 acc.push(newer);
+                if(l[i].what === "pluie" || l[i].what === "ruban") {
+                    newer.x = 0;
+                    newer.y = 0;
+                    break;
+                }
             }
             d *= 0.6;
         }
@@ -394,6 +399,11 @@ var backendReady = false;
                 } else newer["scale"] *= 2.0;
                 
                 acc.push(newer);
+                if(l[i + start].what === "pluie" || l[i + start].what === "ruban"){
+                    newer.x = 0;
+                    newer.y = 0;
+                    break;
+                }
             }
         }
         return acc;
@@ -885,3 +895,56 @@ var backendReady = false;
             newSigil(data["what"], x, y, s, data["angle"], parent, data["id"]);
         }
     }
+
+    // Analyseur syntaxique pour convertir l'expression S-expression en tableau imbriqué
+function parseSExpr(str) {
+    // Sépare les parenthèses et découpe par les espaces
+    const tokens = str.replace(/\(/g, ' ( ').replace(/\)/g, ' ) ').trim().split(/\s+/).filter(Boolean);
+    let index = 0;
+
+    function parse() {
+        if (index >= tokens.length) return null;
+        const token = tokens[index++];
+        
+        if (token === '(') {
+            const list = [];
+            while (index < tokens.length && tokens[index] !== ')') {
+                const item = parse();
+                if (item !== null) list.push(item);
+            }
+            index++; // Consomme la parenthèse fermante ')'
+            return list;
+        } else if (token === ')') {
+            return null;
+        } else {
+            // Récupère le symbole caractère correspondant au nom (ex: "eau" -> caractère symbole)
+            const symbol = nameToSymbol[token];
+            if (!symbol) {
+                alert("Symbole inconnu : " + token);
+            }
+            return symbol || token;
+        }
+    }
+
+    return parse();
+}
+
+// Fonction appelée lors du clic sur le bouton
+function promptExpression() {
+    const input = prompt("Entre l'expression (ex: (colonne levitation (pluie colonne eau))) :");
+    if (!input || !input.trim()) return;
+
+    try {
+        // 1. Convertit la chaîne en structure de tableaux imbriqués avec les symboles
+        const parsedTree = parseSExpr(input);
+        if (!parsedTree) return;
+
+        // 2. Transforme l'expression imbriquée en JSON avec harmony() via exprToJSON()
+        const spellJSON = exprToJSON(parsedTree);
+
+        // 3. Effectue le rendu du sort généré
+        firstSpell(spellJSON);
+    } catch (err) {
+        alert("Erreur dans le formatage de l'expression : " + err.message);
+    }
+}
