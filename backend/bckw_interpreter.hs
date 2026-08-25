@@ -69,7 +69,7 @@ interpret inpp =
     symbolsList = fmap (\(h:_) -> h) $ lines symbols
 
     whenFires :: Data.Map.Map Char Int
-    whenFires = Data.Map.fromList $ zip symbolsList $ fmap read $ lines steps 
+    whenFires = Data.Map.fromList $ zip symbolsList $ repeat 1000
 
     inputMap :: [(Char, String)]
     inputMap = zip symbolsList $ lines develops

@@ -689,7 +689,7 @@ var backendReady = false;
             maxId = giveNewIds(old, maxId);
             old["id"] = oldid;
             var s = jsonToCoco(old);
-            // console.log(db + "|" + s);
+            console.log(s);
             const ans = window.processWithHaskell(db + "|" + s).split(',');
 
             var red = ans[0];
