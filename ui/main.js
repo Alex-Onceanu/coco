@@ -332,19 +332,27 @@ var backendReady = false;
         return currId;
     }
 
-    function gatherSubspells(src, i)
+    function gatherSubspells(src, i, seen = new Set())
     {
         if(src[i] == '`')
         {
-            var left = gatherSubspells(src, i + 1);
-            var right = gatherSubspells(src, left[0]);
+            var left = gatherSubspells(src, i + 1, seen);
+            var right = gatherSubspells(src, left[0], seen);
             if(right[1].length == 1) right[1] = right[1][0];
-
-            return [right[0], [left[1], ...right[1]]];
+    
+            let r0 = right[0];
+            if (seen.has(left[1])) {
+                return [r0, [left[1], right[1]]];
+            } else {
+                seen.add(left[1]);
+            }
+    
+            return [r0, [left[1], ...right[1]]];
         }
-
+    
         return [i + 1, src[i]];
     }
+
 
     function harmony(l)
     {
@@ -435,6 +443,7 @@ var backendReady = false;
     {
         var sub = gatherSubspells(src, i)[1];
         if((typeof sub) == "string") sub = [sub];
+        console.log(sub);
         var e = exprToJSON(sub);
         return e;
     }
@@ -536,7 +545,7 @@ var backendReady = false;
     function replaceStar(inwhat, by)
     {
         if(inwhat.indexOf("*") < 0) {
-            return inwhat + " applied to " + by;
+            return inwhat + " le tout appliqué à " + by;
         }
         return inwhat.replace("*", by);
     }
@@ -690,7 +699,7 @@ var backendReady = false;
             old["id"] = oldid;
             var s = jsonToCoco(old);
             console.log(s);
-            const ans = window.processWithHaskell(db + "|" + s).split(',');
+            var ans = window.processWithHaskell(db + "|" + s).split(',');
 
             var red = ans[0];
             if(red == "Type error :(")
@@ -698,6 +707,10 @@ var backendReady = false;
                 alert("Type error :(");
                 return;
             }
+            red = red.replace(/Y/g, "`Y");
+            red = red.replace(/\^/g, "`^");
+            red = red.replace(/:/g, "``:");
+            red = red.replace(/P/g, "`P");
             var type = ans[1];
             console.log(`Red : ${red}, Type : ${type}`);
             document.getElementById("description").innerHTML = read(red)[1];

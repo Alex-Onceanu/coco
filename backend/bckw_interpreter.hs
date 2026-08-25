@@ -69,7 +69,7 @@ interpret inpp =
     symbolsList = fmap (\(h:_) -> h) $ lines symbols
 
     whenFires :: Data.Map.Map Char Int
-    whenFires = Data.Map.fromList $ zip symbolsList $ repeat 1000
+    whenFires = Data.Map.fromList $ zip symbolsList $ repeat 500
 
     inputMap :: [(Char, String)]
     inputMap = zip symbolsList $ lines develops
@@ -78,7 +78,7 @@ interpret inpp =
     developments = fmap (\(a, b) -> ([a], b)) inputMap
 
     factorizations :: [(String, String)]
-    factorizations = zip (fmap (:[]) symbolsList) $ lines factors
+    factorizations = zip (reverse $ lines factors) $ fmap (:[]) $ reverse symbolsList
 
     ntimes :: Int -> (a -> a) -> a -> a
     ntimes n f x = if n <= 0 then x else f (ntimes (n - 1) f x)
@@ -139,7 +139,7 @@ interpret inpp =
     interpretBCKWNTimes leftmost = ntimes leftmost interpretBCKWOnce
 
     factorize :: String -> String
-    factorize = (flip $ foldr (uncurry replace)) factorizations
+    factorize = (flip $ foldr (uncurry replace)) $ factorizations
 
     developOnce :: Char -> String
     developOnce c = foldr (\(i, o) (h:t) -> if i == h then o else t) [c] inputMap

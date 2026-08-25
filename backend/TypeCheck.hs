@@ -17,11 +17,10 @@ data Type =
     deriving (Eq, Ord, Show)
 
 showType :: Type -> String
-showType = show
--- showType (Arrow (t1, t2)) = "A" ++ (showType t1) ++ (showType t2)
--- showType (Axiom c) = [c]
--- showType (Polymorphic n) = [intToDigit (n + 9)]
--- showType (Parametric (c, l)) = (intToDigit $ length l) : c : (foldl1' (++) $ map showType l)
+showType (Arrow (t1, t2)) = "A" ++ (showType t1) ++ (showType t2)
+showType (Axiom c) = [c]
+showType (Polymorphic n) = show (n + 9)
+showType (Parametric (c, l)) = (show $ length l) ++ c : (foldl1' (++) $ map showType l)
 
 auxParseType :: Int -> Int -> String -> (Type, Int, String)
 auxParseType _ _ "" = error "This is not a type"
@@ -115,7 +114,8 @@ unify tar au bu = unifMap (Map.fromList []) a' b' >>= (\t -> Just $ polyToLocal 
 
         unifMap :: (Map.Map Int Type) -> Type -> Type -> Maybe (Map.Map Int Type)
         unifMap r (Axiom a) (Axiom b) | a == b = Just r
-        unifMap r (Parametric a) (Parametric b) | a == b = Just r 
+        unifMap r (Parametric (a, _)) (Parametric (b, _)) | a /= b = Nothing
+        unifMap r (Parametric a) (Parametric b) = Just $ foldr Map.union r $ map fromJust $ filter isJust $ map (uncurry (unifMap r)) $ zip (snd a) (snd b)
         unifMap r (Polymorphic a) (Polymorphic b) | a == b = Just r
         unifMap r (Arrow (a1, a2)) (Arrow (b1, b2)) = unifMap r a1 b1 >>= (\p -> unifMap p a2 b2)
         unifMap r (Polymorphic a) b | Map.member a r = 
