@@ -17,10 +17,11 @@ data Type =
     deriving (Eq, Ord, Show)
 
 showType :: Type -> String
-showType (Arrow (t1, t2)) = "A" ++ (showType t1) ++ (showType t2)
-showType (Axiom c) = [c]
-showType (Polymorphic n) = [intToDigit (n + 9)]
-showType (Parametric (c, l)) = (intToDigit $ length l) : c : (foldl1' (++) $ map showType l)
+showType = show
+-- showType (Arrow (t1, t2)) = "A" ++ (showType t1) ++ (showType t2)
+-- showType (Axiom c) = [c]
+-- showType (Polymorphic n) = [intToDigit (n + 9)]
+-- showType (Parametric (c, l)) = (intToDigit $ length l) : c : (foldl1' (++) $ map showType l)
 
 auxParseType :: Int -> Int -> String -> (Type, Int, String)
 auxParseType _ _ "" = error "This is not a type"
@@ -108,6 +109,7 @@ unify tar au bu = unifMap (Map.fromList []) a' b' >>= (\t -> Just $ polyToLocal 
 
         replacePoly :: Map.Map Int Type -> Type -> Type
         replacePoly it (Polymorphic a) | Map.member a it = it Map.! a
+        replacePoly it (Parametric (c, ts)) = Parametric (c, map (replacePoly it) ts)
         replacePoly it (Arrow (inp, out)) = Arrow(replacePoly it inp, replacePoly it out)
         replacePoly it t = t
 
@@ -295,7 +297,7 @@ fullPath lx g w vp prio0 =
         associatively _ _ = False
 
 typeCheck :: ([Char], [String]) -> String -> Maybe (String, String)
-typeCheck typeFromCharSrc src = 
+typeCheck typeFromCharSrc src =
     (typeCheckExpr $ readExpr src) >>= (\(finalExpr, finalType) -> Just (exprToBinaryTree $ exprReverse finalExpr, showType finalType))
     where 
         typeFromChar = initTypeMap typeFromCharSrc
@@ -303,15 +305,15 @@ typeCheck typeFromCharSrc src =
         typeCheckExpr :: Expr Char -> Maybe (Expr Char, Type)
         typeCheckExpr (Leaf c) | not $ Map.member c typeFromChar = error ("didnt find c = " ++ show c ++ " in typeFromChar = " ++ show typeFromChar)
         typeCheckExpr (Leaf c) = Just (Leaf c, typeFromChar Map.! c)
-        typeCheckExpr (SubExpr l) =
+        typeCheckExpr (SubExpr l) = if any isNothing next then Nothing else
             case fullPath n g w vp prio of 
                 Left _ -> Nothing
                 -- Left (h1, h2, er) -> error $ "Ambiguity between " 
                 --     ++ (exprToBinaryTree $ exprReverse $ mapExpr (\i -> ec !! (i - 1)) $ SubExpr h1) 
                 --     ++ " and " ++ (exprToBinaryTree $ exprReverse $ mapExpr (\i -> ec !! (i - 1)) $ SubExpr h2)
                 --     ++ " (both have error " ++ show er ++ ")"
-                Right (order, dst) -> 
-                    if any isNothing next || null order then Nothing
+                Right (order, dst) ->
+                    if null order then Nothing
                     else if not $ Map.member dst v then error ("Didnt find dst = " ++ show dst ++ " in v = " ++ show v)
                     else Just (ans, v Map.! dst)
                     where

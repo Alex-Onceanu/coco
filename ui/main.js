@@ -13,12 +13,12 @@ var backendReady = false;
     var db = ""
 
     const rows = dbsrc.trim().split('\n').map(row => row.split(','));
-    rows.forEach(i => { sigils[i[0]] = i[8]; });
+    rows.forEach(i => { sigils[i[0]] = i[7]; });
     rows.forEach(i => { nameToSymbol[i[0]] = i[1]; });
     rows.forEach(i => { nameToDevelop[i[0]] = i[3]; });
     rows.forEach(i => { nameToFactorize[i[0]] = i[4]; });
     rows.forEach(i => { symbolToName[i[1]] = i[0]; });
-    rows.forEach(i => { symbolToDescription[i[1]] = i[7]; });
+    rows.forEach(i => { symbolToDescription[i[1]] = i[6]; });
     rows.forEach(i => { db += i[1] + '\n'; });
     db = db.substring(0, db.length - 1) + '|';
     rows.forEach(i => { db += i[3] + '\n'; });
@@ -357,7 +357,7 @@ var backendReady = false;
             [6,[0,2,4],[1,5],[3],[-1]],
             [10,[1,4,6,9],[0,3,7],[2,8],[5],[-1]]
         ];
-        const dr = 0.75;
+        const dr = 0.65;
         var d = dr;
         const artNb = art.length + 1;
         const nbEx = l.length - artNb;
@@ -370,7 +370,7 @@ var backendReady = false;
                 newer["x"] = d * Math.cos(theta);
                 newer["y"] = d * Math.sin(theta);
                 newer["angle"] = 90 + theta * 180 / Math.PI;
-                newer["scale"] = newer["scale"] * d / dr;
+                newer["scale"] = newer["scale"] * d / dr * 0.75;
                 acc.push(newer);
                 if(l[i].what === "pluie" || l[i].what === "ruban") {
                     newer.x = 0;
@@ -396,7 +396,7 @@ var backendReady = false;
                     newer["x"] = d * Math.cos(theta);
                     newer["y"] = d * Math.sin(theta);
                     newer["angle"] = 90 + theta * 180 / Math.PI;
-                } else newer["scale"] *= 2.0;
+                }
                 
                 acc.push(newer);
                 if(l[i + start].what === "pluie" || l[i + start].what === "ruban"){
@@ -689,7 +689,7 @@ var backendReady = false;
             maxId = giveNewIds(old, maxId);
             old["id"] = oldid;
             var s = jsonToCoco(old);
-            console.log(s);
+            // console.log(db + "|" + s);
             const ans = window.processWithHaskell(db + "|" + s).split(',');
 
             var red = ans[0];
