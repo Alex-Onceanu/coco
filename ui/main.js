@@ -380,7 +380,8 @@ var backendReady = false;
                 newer["angle"] = 90 + theta * 180 / Math.PI;
                 newer["scale"] = newer["scale"] * d / dr * 0.75;
                 acc.push(newer);
-                if(l[i].what === "pluie" || l[i].what === "ruban") {
+                console.log(l[i].what);
+                if(l[i].what === "pluie" || l[i].what === "ruban" || l[i].what === "agrandissement" || l[i].what === "retrecissement") {
                     newer.x = 0;
                     newer.y = 0;
                     break;
@@ -407,7 +408,7 @@ var backendReady = false;
                 }
                 
                 acc.push(newer);
-                if(l[i + start].what === "pluie" || l[i + start].what === "ruban"){
+                if(l[i].what === "pluie" || l[i].what === "ruban" || l[i].what === "agrandissement" || l[i].what === "retrecissement"){
                     newer.x = 0;
                     newer.y = 0;
                     break;
