@@ -1,2 +1,3 @@
 backend/bckw_interpreter.jsexe/all.js linguist-generated
-ui/db.js linguist-generated
+ui/db.js linguist-vendored
+backend/*.hs linguist-vendored=false
